@@ -83,6 +83,11 @@ function canvasMenuItems() {
     { label: 'Preview', kbd: 'Ctrl+Alt+Enter', action: () => openPreview(has ? rootOf(n.id) : null) },
     { label: 'Send to Studio', kbd: 'Ctrl+Enter', action: () => sendToStudio(false) },
     { label: 'Copy Luau for command bar', action: () => copyLuau() },
+    { label: 'Rename…', kbd: 'Ctrl+R', action: openRename, disabled: !has },
+    { label: 'Export as PNG', sub: [
+      { label: '1x', action: () => exportPng(1) },
+      { label: '2x', action: () => exportPng(2) },
+    ], hidden: !has },
   ]
 }
 
@@ -95,6 +100,9 @@ function mainMenuItems() {
       { label: 'New design file', action: () => newFileFromHome() },
       { label: 'Open .nova file…', kbd: 'Ctrl+O', action: openFile },
       { label: 'Save local copy', kbd: 'Ctrl+S', action: saveFile },
+      { label: 'Save version…', action: () => saveVersion() },
+      { label: 'Version history…', action: openVersions },
+      { label: 'Export selection as PNG (2x)', action: () => exportPng(2) },
       { label: 'Place image…', kbd: 'I', action: () => pickImage() },
     ] },
     { label: 'Edit', sub: [
@@ -108,6 +116,8 @@ function mainMenuItems() {
       { label: 'Delete', kbd: 'Del', action: deleteSelection },
       '-',
       { label: 'Select all', kbd: 'Ctrl+A', action: selectAll },
+      { label: 'Find and replace text…', kbd: 'Ctrl+F', action: openFind },
+      { label: 'Rename layers…', kbd: 'Ctrl+R', action: openRename },
     ] },
     { label: 'View', sub: [
       { label: 'Rulers', kbd: 'Shift+R', checked: Nova.rulers, action: () => ((Nova.rulers = !Nova.rulers), renderCanvas()) },
@@ -180,6 +190,7 @@ function paletteItems() {
   items.push({ label: 'Tools › Rectangle', kbd: 'R', action: () => setTool('rect') })
   items.push({ label: 'Tools › Ellipse', kbd: 'O', action: () => setTool('ellipse') })
   items.push({ label: 'Tools › Text', kbd: 'T', action: () => setTool('text') })
+  items.push({ label: 'Tools › Comment', kbd: 'C', action: () => setTool('comment') })
   items.push({ label: 'Tools › Pen', kbd: 'P', action: () => setTool('pen') })
   items.push({ label: 'Tools › Line', kbd: 'L', action: () => setTool('line') })
   items.push({ label: 'Tools › Arrow', kbd: 'Shift+L', action: () => setTool('arrow') })

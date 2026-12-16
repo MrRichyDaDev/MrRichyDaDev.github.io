@@ -20,7 +20,7 @@ async function boot() {
 function bindEditor() {
   const vp = document.getElementById('viewport')
   vp.addEventListener('pointerdown', e => {
-    if (e.target.closest('#toolbar')) return
+    if (e.target.closest('#toolbar, .pin, #comment-pop, #findbar')) return
     onPointerDown(e)
   })
   window.addEventListener('pointermove', e => {
@@ -190,6 +190,7 @@ function runAction(a) {
 function bindHome() {
   document.getElementById('home-new').addEventListener('click', newFileFromHome)
   document.getElementById('hero-new').addEventListener('click', newFileFromHome)
+  document.getElementById('empty-new').addEventListener('click', newFileFromHome)
   document.getElementById('home-import').addEventListener('click', openFile)
   const search = document.getElementById('home-search')
   let t = null

@@ -279,6 +279,18 @@ function buildNode(n, parent, ctx, index) {
     }
   }
 
+  if (studLayer(n)) {
+    if (hasLayout(n)) {
+      ctx.warnings.push(`${n.name}: stud textures are skipped on auto layout frames`)
+    } else {
+      const studP = { BackgroundTransparency: 1, BorderSizePixel: 0, Size: RV.udim2(1, 0, 1, 0), ZIndex: 0, Image: `rbxassetid://${studAssetId(n.studs.type)}`, ImageColor3: RV.color('#ffffff'), ImageTransparency: round(1 - n.studs.opacity * op, 3), ScaleType: RV.e('ScaleType', 'Tile'), TileSize: RV.udim2(0, n.studs.size, 0, n.studs.size) }
+      const studK = []
+      if (n.type === 'ellipse') studK.push({ c: 'UICorner', n: 'UICorner', p: { CornerRadius: RV.udim(0.5, 0) } })
+      else if (n.radius > 0) studK.push({ c: 'UICorner', n: 'UICorner', p: { CornerRadius: RV.udim(0, n.radius) } })
+      extras.push({ c: 'ImageLabel', n: 'Studs', p: studP, a: {}, k: studK })
+    }
+  }
+
   if (n.rb.action !== 'none' && n.rb.target && getNode(n.rb.target)) {
     if (cls === 'TextButton' || cls === 'ImageButton') ctx.behaviors.push({ id: n.id, action: n.rb.action, target: n.rb.target, anim: n.rb.anim })
     else ctx.warnings.push(`${n.name}: actions need a button class`)

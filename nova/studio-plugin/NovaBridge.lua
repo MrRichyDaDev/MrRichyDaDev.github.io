@@ -26,6 +26,7 @@ local imageIds = plugin:GetSetting(SETTING_IMAGES) or {}
 local previews = {}
 local session = 0
 local online = nil
+local lastFailure = nil
 local lookup = {}
 for i = 1, #ALPHABET do
 	lookup[string.byte(ALPHABET, i)] = i - 1
@@ -233,6 +234,7 @@ end
 
 local function listen(id)
 	local since = 0
+	local waitTime = 2
 	while connected and session == id do
 		local ok, response = pcall(function()
 			return HttpService:RequestAsync({ Url = BRIDGE .. "/pull?since=" .. since, Method = "GET" })
@@ -241,6 +243,8 @@ local function listen(id)
 			break
 		end
 		if ok and response.Success then
+			waitTime = 2
+			lastFailure = nil
 			setOnline(true)
 			local decoded, data = pcall(HttpService.JSONDecode, HttpService, response.Body)
 			if decoded then
@@ -256,7 +260,17 @@ local function listen(id)
 			end
 		else
 			setOnline(false)
-			task.wait(2)
+			local reason = ok and ("status " .. tostring(response.StatusCode)) or tostring(response)
+			if reason ~= lastFailure then
+				lastFailure = reason
+				if not ok and string.find(string.lower(reason), "enabled") then
+					warn("[Nova] Studio is blocking HTTP requests. Turn on Game Settings > Security > Allow HTTP Requests, or accept the plugin permission prompt.")
+				elseif not ok and string.find(string.lower(reason), "permission") then
+					warn("[Nova] The Nova plugin needs permission to reach 127.0.0.1. Open the Plugins tab, Manage Plugins, and allow HTTP for Nova.")
+				end
+			end
+			task.wait(waitTime)
+			waitTime = math.min(waitTime + 1, 6)
 		end
 	end
 end

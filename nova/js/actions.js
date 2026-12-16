@@ -357,6 +357,8 @@ function onKeyDown(e) {
     if (k === 'escape') closePreview()
     return
   }
+  if (mod && !e.altKey && k === 'f') return e.preventDefault(), openFind()
+  if (mod && !e.altKey && k === 'r') return e.preventDefault(), openRename()
   if (mod && e.altKey && k === 'k') return e.preventDefault(), createComponent()
   if (mod && e.altKey && k === 'b') return e.preventDefault(), detachInstance()
   if (mod && e.altKey && k === 'g') return e.preventDefault(), groupSelection(false, true)
@@ -393,6 +395,7 @@ function onKeyDown(e) {
   if (mod && k === '[') return reorder(e.altKey ? 'bottom' : 'down')
   if (mod && k === 'e') return e.preventDefault(), flattenSelection()
   if (mod) return
+  if (k === 'tab') return e.preventDefault(), selectSibling(e.shiftKey ? -1 : 1)
   if (e.shiftKey && k === 'a') return toggleAutoLayout()
   if (e.shiftKey && e.code === 'Digit1') return zoomToFit(true)
   if (e.shiftKey && e.code === 'Digit2') return zoomToRect(selectionBounds(), true)
@@ -421,7 +424,7 @@ function onKeyDown(e) {
     return nudge(k === 'arrowleft' ? -step : k === 'arrowright' ? step : 0, k === 'arrowup' ? -step : k === 'arrowdown' ? step : 0)
   }
   if (e.shiftKey && k === 'l') return setTool('arrow')
-  const tools = { v: 'select', f: 'frame', a: 'frame', r: 'rect', o: 'ellipse', t: 'text', h: 'hand', l: 'line', p: 'pen' }
+  const tools = { v: 'select', f: 'frame', a: 'frame', r: 'rect', o: 'ellipse', t: 'text', h: 'hand', l: 'line', p: 'pen', c: 'comment' }
   if (tools[k]) return setTool(tools[k])
   if (k === 'i' && e.shiftKey) return showLeftTab('icons')
   if (k === 'i') return pickImage()

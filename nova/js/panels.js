@@ -248,6 +248,7 @@ function apply(fn, opts = {}) {
     const n = getNode(id)
     if (n) fn(n)
   }
+  syncStyles(Nova.sel.map(getNode).filter(Boolean))
   relayout()
   renderCanvas()
   if (opts.layers) renderLayers()
@@ -509,7 +510,25 @@ function renderLayers() {
 function renderAssets() {
   const list = document.getElementById('layers')
   list.innerHTML = ''
-  const comps = componentsList().filter(c => c.name.toLowerCase().includes(Nova.layerFilter.trim().toLowerCase()))
+  const q = Nova.layerFilter.trim().toLowerCase()
+  renderStylesList(list, q)
+  const studs = STUD_PRESETS.filter(p => p[0].toLowerCase().includes(q))
+  if (studs.length) {
+    list.appendChild(ui.el('div', 'asset-head', 'Stud style'))
+    const sg = ui.el('div', 'asset-grid')
+    for (const [name, kind] of studs) {
+      const card = ui.el('button', 'asset')
+      const thumb = ui.el('div', 'asset-thumb')
+      thumb.appendChild(studPresetThumb(kind))
+      card.append(thumb, ui.el('span', 'asset-name', name))
+      card.title = 'Click to insert'
+      card.addEventListener('click', () => insertStudPreset(kind))
+      sg.appendChild(card)
+    }
+    list.appendChild(sg)
+  }
+  const comps = componentsList().filter(c => c.name.toLowerCase().includes(q))
+  list.appendChild(ui.el('div', 'asset-head', 'Components'))
   if (!comps.length) {
     list.appendChild(ui.el('div', 'empty', 'No components yet. Select a frame and press Ctrl+Alt+K to make one, then drop copies of it from here.'))
     return
@@ -635,6 +654,7 @@ function renderDocPanel(body) {
       r.classList.add('tight')
     }
   }
+  renderCommentsSection(body)
   const exp = ui.section(body, 'Roblox export')
   ui.row(exp, ui.el('span', 'label', 'Sizing'), ui.select(s.sizing, [['constraints', 'Use constraints'], ['scale', 'Everything scale']], v => {
     s.sizing = v
@@ -717,13 +737,16 @@ function renderDesignPanel(body, n) {
   if (n.type === 'vector') renderVectorSection(body, n)
   if (!(n.type === 'vector' && n.vector.kind === 'icon')) {
     renderFillSection(body, n)
+    renderStudSection(body, n)
     renderStrokeSection(body, n)
   }
   renderEffectsSection(body, n)
+  renderSelectionColors(body)
 
   const ex = ui.section(body, 'Export')
   ui.row(ex, ui.button('Send to Studio', () => sendToStudio(false), 'primary'))
   ui.row(ex, ui.button('Copy Luau', () => copyLuau()), ui.button('Roblox JSON', () => exportJson()))
+  ui.row(ex, ui.button('PNG 1x', () => exportPng(1)), ui.button('PNG 2x', () => exportPng(2)))
 }
 
 function renderConstraints(parentEl, n) {
@@ -879,6 +902,7 @@ function renderLayoutSection(body, n, parent, inLayout) {
 function renderTextSection(body, n) {
   const t = n.text
   const s = ui.section(body, 'Typography')
+  styleRow(s, 'text', n)
   const fonts = Nova.fonts.includes(t.font) ? Nova.fonts : [t.font, ...Nova.fonts]
   const fontSel = ui.select(t.font, fonts, v => apply(x => x.text && (x.text.font = v)), 'font-select')
   ui.row(s, fontSel)
@@ -971,6 +995,7 @@ function renderFillSection(body, n) {
   const s = ui.section(body, n.type === 'text' ? 'Background' : 'Fill', [ui.icon(on ? IC.minus : IC.plus, on ? 'Remove fill' : 'Add fill', () => apply(x => (x.fill.type = on ? 'none' : 'solid'), { rerender: true }))])
   if (!on) return
   if (mixedProp(x => x.fill)) return mixedRow(s, n, 'fill', 'fills')
+  styleRow(s, 'fill', n)
   ui.row(s, ui.select(common(x => x.fill.type), [['solid', 'Solid'], ['gradient', 'Linear gradient']], v => apply(x => (x.fill.type = v), { rerender: true }), 'mini'))
   if (f.type === 'solid') ui.row(s, ui.color(f.color, f.alpha, (hex, a, live) => apply(x => Object.assign(x.fill, { color: hex, alpha: a }), { live })))
   if (f.type === 'gradient') {

@@ -63,6 +63,8 @@ function newDoc() {
     pageId: page.id,
     roots: page.roots,
     assets: {},
+    styles: [],
+    comments: [],
     settings: { sizing: 'constraints', refW: 1920, refH: 1080, bg: '#0a0a0a' },
   }
 }
@@ -94,6 +96,7 @@ function makeNode(type, extra) {
     stroke: { enabled: false, color: '#000000', alpha: 1, width: 1 },
     shadow: { enabled: false, color: '#000000', alpha: 0.35, x: 0, y: 6, blur: 16, spread: 0 },
     radius: 0,
+    studs: { type: 'none', size: 32, opacity: 0.6 },
     clip: false,
     layout: { mode: 'none', gap: 10, padT: 0, padR: 0, padB: 0, padL: 0, alignMain: 'start', alignCross: 'start', wrap: false, hugW: false, hugH: false },
     fillW: false,

@@ -51,6 +51,8 @@ function normalizeDoc(doc) {
   out.settings = Object.assign(newDoc().settings, doc.settings || {})
   out.assets = doc.assets || {}
   out.nodes = doc.nodes || {}
+  out.styles = doc.styles || []
+  out.comments = doc.comments || []
   if (!doc.pages || !doc.pages.length) {
     const page = { id: uid(), name: 'Page 1', roots: (doc.roots || []).slice() }
     out.pages = [page]

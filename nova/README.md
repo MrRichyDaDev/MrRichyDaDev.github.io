@@ -1,5 +1,7 @@
 # Nova
 
+<img src="assets/logo.svg" width="72" alt="Nova logo">
+
 Design Roblox UI on a canvas, then send it straight into Roblox Studio's StarterGui as real instances: Frames, TextLabels, TextButtons, ImageLabels, ScrollingFrames, with UICorner, UIStroke, UIGradient, UIListLayout, UIGridLayout, UIPadding and working button scripts.
 
 ## Start it
@@ -14,8 +16,13 @@ You can also run just the bridge with `npm run bridge` and use the editor in a b
 ## What's inside
 
 - **Monochrome interface:** the whole app is black, grays and white, so only your designs bring color. Selection, guides and measurements use inverted white lines that stay visible on any background; components use dashed outlines.
-- **Home screen** with a 3D wall of your files and templates, recent files, stars, rename, duplicate and delete. Files are saved automatically in the app.
-- **Templates:** item shop, game HUD, daily rewards, settings menu, loading screen, inventory.
+- **Home screen** with a 3D wall of your own files (or friendly "New design" cards when you have none), recent files, stars, rename, duplicate and delete. Files are saved automatically in the app.
+- **Stud textures:** give any frame or rectangle a Studs, Inlet, Universal, Weld or Glue texture with tile size and opacity. The editor draws a matching preview over the fill, and export adds a tiled ImageLabel named `Studs` using the Roblox texture asset. The Assets tab has one-click stud panel, button, header and tile presets. (Textures are skipped on auto layout frames.)
+- **Styles:** save color and text styles from a layer, apply them from the Fill and Typography sections, and edits flow to every linked layer.
+- **Selection colors**, **find and replace text (Ctrl+F)**, **batch rename (Ctrl+R)**, **Tab / Shift+Tab** to move between siblings.
+- **Comments (C):** drop numbered pins on the canvas, resolve or delete them. They are never exported.
+- **Version history:** File, Save version, then restore any of the last 30 versions.
+- **Export PNG** at 1x or 2x from the Export section or the context menu.
 - **Canvas:** frames, rectangles, ellipses, text and images; zoom and pan; rulers; snapping guides; hold Alt to measure distances; right-click menus.
 - **Pages, layers and assets:** collapsible pages, layer tree with indent guides, search, drag to reorder or nest, Shift+click range select, Alt+click a caret to expand or collapse everything, hover eye and lock. Drag the inner edge of the left or right panel to resize it (double-click resets).
 - **Equal spacing:** while dragging, Nova snaps to equal gaps between neighbours and shows the distances.

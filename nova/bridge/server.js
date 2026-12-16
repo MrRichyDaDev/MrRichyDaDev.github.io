@@ -3,12 +3,14 @@ const http = require('http')
 const fs = require('fs')
 const path = require('path')
 const os = require('os')
+const https = require('https')
 
 const PORT = 34872
 const ROOT = path.join(__dirname, '..')
 const CATALOG_BASE = 'https://noobiscool0.github.io/UI-Icon-Pack-Catalog/'
 const CACHE_DIR = path.join(ROOT, 'cache', 'catalog')
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.otf': 'font/otf', '.ttf': 'font/ttf', '.lua': 'text/plain' }
+const MAX_BODY = 64 * 1024 * 1024
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.otf': 'font/otf', '.ttf': 'font/ttf', '.lua': 'text/plain', '.ico': 'image/x-icon', '.woff2': 'font/woff2' }
 
 //--//State//--
 let version = 0
@@ -16,6 +18,7 @@ let queue = []
 let pluginSeen = 0
 let waiters = []
 let fontCache = null
+const state = { status: 'idle' }
 
 //--//Fonts//--
 function robloxFontDirs() {
@@ -65,6 +68,28 @@ function scanFonts() {
 }
 
 //--//Catalog//--
+function download(url, redirects = 4) {
+  if (typeof fetch === 'function') {
+    return fetch(url).then(async r => (r.ok ? Buffer.from(await r.arrayBuffer()) : null))
+  }
+  return new Promise((resolve, reject) => {
+    https.get(url, res => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirects > 0) {
+        res.resume()
+        return resolve(download(new URL(res.headers.location, url).toString(), redirects - 1))
+      }
+      if (res.statusCode !== 200) {
+        res.resume()
+        return resolve(null)
+      }
+      const chunks = []
+      res.on('data', c => chunks.push(c))
+      res.on('end', () => resolve(Buffer.concat(chunks)))
+      res.on('error', reject)
+    }).on('error', reject)
+  })
+}
+
 async function serveCatalog(res, rel) {
   if (!/\.png$/i.test(rel) || rel.includes('\0')) return send(res, 404, { error: 'not found' })
   const roots = []
@@ -78,9 +103,8 @@ async function serveCatalog(res, rel) {
   const target = path.resolve(CACHE_DIR, rel)
   if (!target.startsWith(CACHE_DIR + path.sep)) return send(res, 400, { error: 'bad path' })
   try {
-    const r = await fetch(CATALOG_BASE + rel.split('/').map(encodeURIComponent).join('/'))
-    if (!r.ok) return send(res, 404, { error: 'not found' })
-    const buf = Buffer.from(await r.arrayBuffer())
+    const buf = await download(CATALOG_BASE + rel.split('/').map(encodeURIComponent).join('/'))
+    if (!buf) return send(res, 404, { error: 'not found' })
     fs.mkdirSync(path.dirname(target), { recursive: true })
     fs.writeFileSync(target, buf)
     return send(res, 200, buf, 'image/png')
@@ -94,7 +118,8 @@ function send(res, code, body, type = 'application/json') {
   res.writeHead(code, {
     'Content-Type': type,
     'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers': 'Content-Type, Access-Control-Request-Private-Network',
+    'Access-Control-Max-Age': '600',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Private-Network': 'true',
     'Cache-Control': 'no-store',
@@ -105,7 +130,16 @@ function send(res, code, body, type = 'application/json') {
 function readBody(req) {
   return new Promise((resolve, reject) => {
     const chunks = []
-    req.on('data', c => chunks.push(c))
+    let size = 0
+    req.on('data', c => {
+      size += c.length
+      if (size > MAX_BODY) {
+        reject(Object.assign(new Error('That design is too large to send in one go'), { code: 413 }))
+        req.destroy()
+        return
+      }
+      chunks.push(c)
+    })
     req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
     req.on('error', reject)
   })
@@ -118,9 +152,14 @@ function flushWaiters() {
 }
 
 function serveStatic(res, urlPath) {
-  const clean = decodeURIComponent(urlPath === '/' ? '/index.html' : urlPath)
+  let clean
+  try {
+    clean = decodeURIComponent(urlPath === '/' ? '/index.html' : urlPath)
+  } catch (err) {
+    return send(res, 400, { error: 'bad path' })
+  }
   const file = path.normalize(path.join(ROOT, clean))
-  if (!file.startsWith(ROOT) || file.includes('node_modules') || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return send(res, 404, { error: 'not found' })
+  if (!file.startsWith(ROOT + path.sep) || file.includes('node_modules') || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return send(res, 404, { error: 'not found' })
   send(res, 200, fs.readFileSync(file), MIME[path.extname(file)] || 'application/octet-stream')
 }
 
@@ -129,11 +168,18 @@ async function handle(req, res) {
   if (req.method === 'OPTIONS') return send(res, 204, '')
 
   if (url.pathname === '/status') {
-    return send(res, 200, { ok: true, app: 'nova', version, plugin: Date.now() - pluginSeen < 4000 })
+    return send(res, 200, { ok: true, app: 'nova', version, plugin: Date.now() - pluginSeen < 4000, node: process.version })
   }
 
   if (url.pathname === '/push' && req.method === 'POST') {
-    const data = JSON.parse(await readBody(req))
+    let data
+    try {
+      data = JSON.parse(await readBody(req))
+    } catch (err) {
+      if (err.code === 413) throw err
+      return send(res, 400, { error: 'That was not valid JSON' })
+    }
+    if (!data || !Array.isArray(data.payloads)) return send(res, 400, { error: 'No payloads in that request' })
     version += 1
     if (data.live) queue = queue.filter(item => !item.live || !item.payloads.some(p => data.payloads.some(q => q.sourceId === p.sourceId)))
     queue.push({ version, time: Date.now(), live: !!data.live, payloads: data.payloads })
@@ -150,6 +196,7 @@ async function handle(req, res) {
       const fresh = since === 0 ? queue.filter(q => Date.now() - q.time < 60000) : queue.filter(q => q.version > since)
       send(res, 200, { version, items: since < 0 ? [] : fresh.map(({ time, ...rest }) => rest) })
     }
+    if (since > version) return send(res, 200, { version, items: [] })
     if (since <= 0 || queue.some(q => q.version > since)) return reply()
     let done = false
     const timer = setTimeout(() => {
@@ -193,27 +240,56 @@ async function handle(req, res) {
 }
 
 //--//Start//--
+function probe(port) {
+  return new Promise(resolve => {
+    const req = http.get({ host: '127.0.0.1', port, path: '/status', timeout: 1500 }, res => {
+      let text = ''
+      res.on('data', c => (text += c))
+      res.on('end', () => {
+        try {
+          resolve(JSON.parse(text).app === 'nova')
+        } catch (err) {
+          resolve(false)
+        }
+      })
+    })
+    req.on('error', () => resolve(false))
+    req.on('timeout', () => {
+      req.destroy()
+      resolve(false)
+    })
+  })
+}
+
 function start(port = PORT) {
   return new Promise(resolve => {
     const server = http.createServer((req, res) => {
-      handle(req, res).catch(err => send(res, 500, { error: String(err && err.message) }))
+      handle(req, res).catch(err => send(res, (err && err.code) === 413 ? 413 : 500, { error: String(err && err.message) }))
     })
-    server.on('error', err => {
+    server.requestTimeout = 0
+    server.keepAliveTimeout = 15000
+    server.on('error', async err => {
       if (err.code === 'EADDRINUSE') {
-        console.log(`Nova bridge already running on port ${port}`)
-        resolve(port)
+        const ours = await probe(port)
+        state.status = ours ? 'reused' : 'blocked'
+        console.log(ours ? `Nova is already running on port ${port}, using that one.` : `Port ${port} is used by another program. Close it and start Nova again.`)
       } else {
+        state.status = 'blocked'
         console.error(err)
-        resolve(port)
       }
+      resolve(port)
     })
     server.listen(port, '127.0.0.1', () => {
+      state.status = 'running'
       console.log(`Nova bridge running at http://127.0.0.1:${port}`)
       resolve(port)
     })
   })
 }
 
-module.exports = { start, PORT }
+module.exports = { start, PORT, state }
 
-if (require.main === module) start()
+if (require.main === module) {
+  process.on('uncaughtException', err => console.error('Nova bridge error:', err && err.message))
+  start()
+}

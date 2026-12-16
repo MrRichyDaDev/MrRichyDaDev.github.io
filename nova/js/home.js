@@ -33,19 +33,12 @@ const Files = {
 async function saveCurrentFile() {
   if (!Nova.fileId || !Nova.doc) return
   const old = await Files.get(Nova.fileId)
-  await Files.put({ id: Nova.fileId, name: Nova.doc.name || 'Untitled', updated: Date.now(), starred: old ? !!old.starred : false, doc: JSON.parse(JSON.stringify(Nova.doc)) })
+  await Files.put({ id: Nova.fileId, name: Nova.doc.name || 'Untitled', updated: Date.now(), starred: old ? !!old.starred : false, versions: old && old.versions ? old.versions : [], doc: JSON.parse(JSON.stringify(Nova.doc)) })
   localStorage.setItem('nova-last', Nova.fileId)
 }
 
 //--//Thumbs//--
-const templateDocs = {}
-
-function templateDocCached(id) {
-  if (!templateDocs[id]) templateDocs[id] = templateDoc(id)
-  return templateDocs[id]
-}
-
-function docThumb(doc, w, h, art) {
+function docThumb(doc, w, h) {
   const holder = document.createElement('div')
   holder.className = 'doc-thumb'
   holder.style.width = w + 'px'
@@ -99,18 +92,17 @@ async function showHome() {
   document.body.classList.add('at-home')
   document.getElementById('home').classList.add('open')
   document.getElementById('app').classList.remove('open')
+  document.getElementById('home').scrollTop = 0
   const files = await Files.all()
   const query = (document.getElementById('home-search').value || '').toLowerCase()
   const items = []
-  for (const f of files) items.push({ kind: 'file', id: f.id, name: f.name, tags: [f.starred ? 'Starred' : 'Design', `${Object.keys(f.doc.nodes || {}).length} layers`, timeAgo(f.updated).replace('Edited ', '')], doc: normalizeDoc(f.doc), starred: f.starred, art: null })
-  for (const t of TEMPLATES) items.push({ kind: 'template', id: t.id, name: t.name, tags: t.tags, doc: templateDocCached(t.id), art: t.art })
-  renderWall(items)
-  warmTemplateIcons().then(changed => {
-    if (changed && document.getElementById('home').classList.contains('open')) showHome()
-  })
-  renderGrid(document.getElementById('recent'), items.filter(i => i.kind === 'file' && i.name.toLowerCase().includes(query)), true)
-  renderGrid(document.getElementById('templates'), items.filter(i => i.kind === 'template' && i.name.toLowerCase().includes(query)), false)
+  for (const f of files) items.push({ kind: 'file', id: f.id, name: f.name, tags: [f.starred ? 'Starred' : 'Design', `${Object.keys(f.doc.nodes || {}).length} layers`, timeAgo(f.updated).replace('Edited ', '')], doc: normalizeDoc(f.doc), starred: f.starred })
+  const shown = items.filter(i => i.name.toLowerCase().includes(query))
+  renderWall(items.length ? items : blankWallItems())
+  renderGrid(document.getElementById('recent'), shown, true)
   document.getElementById('recent-empty').hidden = files.length > 0
+  document.getElementById('recent-count').textContent = files.length ? `${files.length} file${files.length === 1 ? '' : 's'}` : ''
+  document.getElementById('hero').classList.toggle('is-empty', !files.length)
   const last = localStorage.getItem('nova-last')
   const cont = document.getElementById('home-continue')
   const lastFile = files.find(f => f.id === last) || files[0]
@@ -121,12 +113,27 @@ async function showHome() {
   }
 }
 
+function blankWallItems() {
+  const tags = ['New', 'Blank canvas']
+  return ['New design', 'Your next HUD', 'Shop screen?', 'Settings menu', 'Something shiny', 'Start here'].map(name => ({ kind: 'blank', id: 'blank', name: 'New design', hint: name, tags, doc: null }))
+}
+
+function blankThumb(w, h, hint) {
+  const holder = document.createElement('div')
+  holder.className = 'doc-thumb blank-thumb'
+  holder.style.width = w + 'px'
+  holder.style.height = h + 'px'
+  holder.innerHTML = `<div class="blank-plus"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.4"/></svg></div><div class="blank-label">New design</div><div class="blank-hint"></div>`
+  holder.querySelector('.blank-hint').textContent = hint || ''
+  return holder
+}
+
 function renderGrid(grid, items, isFile) {
   grid.innerHTML = ''
   for (const it of items) {
     const card = document.createElement('div')
     card.className = 'file-card'
-    const thumb = docThumb(it.doc, 300, 188, it.art)
+    const thumb = docThumb(it.doc, 300, 188)
     const info = document.createElement('div')
     info.className = 'fc-info'
     info.innerHTML = `<div class="fc-name"></div><div class="fc-meta"></div>`
@@ -152,7 +159,7 @@ function renderGrid(grid, items, isFile) {
       card.appendChild(more)
       if (it.starred) card.classList.add('starred')
     }
-    card.addEventListener('click', () => (isFile ? openFileById(it.id) : newFileFromTemplate(it.id)))
+    card.addEventListener('click', () => openFileById(it.id))
     grid.appendChild(card)
   }
 }
@@ -162,8 +169,9 @@ function renderWall(items) {
   sphere.innerHTML = ''
   Wall.items = items
   Wall.cards = []
+  Wall.focus = null
   if (!items.length) return
-  const thumbs = items.map(it => docThumb(it.doc, 440, 280, null))
+  const thumbs = items.map(it => (it.kind === 'blank' ? blankThumb(440, 280, it.hint) : docThumb(it.doc, 440, 280)))
   const rows = [-14, 0, 14]
   const perRow = 18
   const step = 360 / perRow
@@ -266,7 +274,7 @@ function bindWall() {
 //--//Files//--
 function openItem(it) {
   if (it.kind === 'file') openFileById(it.id)
-  else newFileFromTemplate(it.id)
+  else newFileFromHome()
 }
 
 async function openFileById(id) {
@@ -274,15 +282,6 @@ async function openFileById(id) {
   if (!f) return
   Nova.fileId = id
   enterEditor(() => loadDoc(f.doc))
-}
-
-async function newFileFromTemplate(templateId) {
-  await warmTemplateIcons().catch(() => null)
-  const doc = JSON.parse(JSON.stringify(templateDocCached(templateId)))
-  const id = uid()
-  Nova.fileId = id
-  await Files.put({ id, name: doc.name, updated: Date.now(), starred: false, doc })
-  enterEditor(() => loadDoc(doc))
 }
 
 async function newFileFromHome() {
@@ -328,15 +327,15 @@ async function toggleStar(id) {
 async function duplicateFile(id) {
   const f = await Files.get(id)
   if (!f) return
-  await Files.put({ ...f, id: uid(), name: f.name + ' copy', updated: Date.now(), doc: { ...f.doc, name: f.name + ' copy' } })
+  await Files.put({ ...f, id: uid(), versions: [], name: f.name + ' copy', updated: Date.now(), doc: { ...f.doc, name: f.name + ' copy' } })
   showHome()
 }
 
 async function renameFile(id) {
   const f = await Files.get(id)
   if (!f) return
-  const name = prompt('Rename file', f.name)
-  if (!name || !name.trim()) return
+  const name = await askText('Rename file', f.name)
+  if (!name) return
   f.name = name.trim()
   f.doc.name = f.name
   await Files.put(f)

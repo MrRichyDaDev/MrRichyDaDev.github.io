@@ -68,7 +68,9 @@ function styleNode(n, el, inWorld) {
     s.boxShadow = ''
     s.filter = sh && sh.enabled ? `drop-shadow(${sh.x}px ${sh.y}px ${sh.blur / 2}px ${rgba(sh.color, sh.alpha)})` : ''
   } else {
-    s.background = n.fill.type === 'gradient' ? `${gradientUrl(n.fill)} center/100% 100% no-repeat` : fillCss(n.fill)
+    const fillBg = n.fill.type === 'gradient' ? `${gradientUrl(n.fill)} center/100% 100% no-repeat` : fillCss(n.fill)
+    const stud = studLayer(n)
+    s.background = stud ? `${stud}, ${fillBg}` : fillBg
     s.borderRadius = n.type === 'ellipse' ? '50%' : n.radius ? n.radius + 'px' : ''
     const shadows = []
     if (sh && sh.enabled && n.type !== 'text') shadows.push(`${sh.x}px ${sh.y}px ${sh.blur}px ${sh.spread}px ${rgba(sh.color, sh.alpha)}`)
@@ -178,6 +180,7 @@ function renderCanvas() {
   }
   syncChildren(world, Nova.doc.roots)
   renderOverlay()
+  renderPins()
   renderRulers()
   updateZoomLabel()
 }

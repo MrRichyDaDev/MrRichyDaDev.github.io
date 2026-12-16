@@ -215,6 +215,12 @@ function onPointerDown(e) {
     return
   }
   if (e.button !== 0) return
+  if (Nova.tool === 'comment') {
+    closeCommentPop()
+    setTool('select')
+    addComment(w)
+    return
+  }
   if (VEdit.id && vectorEditDown(e, w)) return
 
   const handle = e.target.dataset && e.target.dataset.handle

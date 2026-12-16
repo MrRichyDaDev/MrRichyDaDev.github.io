@@ -94,7 +94,11 @@ async function sendToStudio(live, explicit) {
     if (!live) {
       const warn = payloads.flatMap(p => p.warnings)
       if (!Nova.studio.plugin) toast('Sent. It will appear as soon as the Studio plugin connects.')
-      else toast(`Sent ${payloads.map(p => p.name).join(', ')} to StarterGui`)
+      else {
+        toast(`Sent ${payloads.map(p => p.name).join(', ')} to StarterGui`)
+        const b = document.getElementById('send-btn').getBoundingClientRect()
+        confettiBurst(b.left + b.width / 2, b.top + b.height / 2)
+      }
       if (warn.length) toast(warn[0], true)
     }
   } catch (err) {

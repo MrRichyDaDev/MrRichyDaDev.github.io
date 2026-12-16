@@ -92,6 +92,12 @@ const ui = {
   },
   select(value, options, onChange, cls) {
     const s = ui.el('select', 'field select ' + (cls || ''))
+    if (value === '') {
+      const mixed = ui.el('option', null, 'Mixed')
+      mixed.value = ''
+      mixed.disabled = true
+      s.appendChild(mixed)
+    }
     for (const o of options) {
       const opt = ui.el('option', null, Array.isArray(o) ? o[1] : o)
       opt.value = Array.isArray(o) ? o[0] : o
@@ -375,13 +381,24 @@ function renderLayers() {
       if (isPurple(id)) row.classList.add('purple')
       if (Nova.sel.some(s => s !== id && getNode(s) && isInside(s, id))) row.classList.add('child-selected')
       row.style.paddingLeft = 6 + depth * 16 + 'px'
+      for (let k = 0; k < depth; k++) {
+        const g = ui.el('i', 'indent-guide')
+        g.style.left = 13 + k * 16 + 'px'
+        row.appendChild(g)
+      }
       const caret = ui.el('span', 'caret')
       if (n.children.length) {
         caret.innerHTML = '<svg viewBox="0 0 16 16"><path d="M6 4l4 4-4 4" fill="currentColor"/></svg>'
         if (!Nova.collapsed.has(id) || filter) caret.classList.add('open')
         caret.addEventListener('click', e => {
           e.stopPropagation()
-          Nova.collapsed.has(id) ? Nova.collapsed.delete(id) : Nova.collapsed.add(id)
+          const open = Nova.collapsed.has(id)
+          const targets = e.altKey ? [id, ...descendants(id)] : [id]
+          for (const t of targets) {
+            if (!getNode(t).children.length) continue
+            if (open) Nova.collapsed.delete(t)
+            else Nova.collapsed.add(t)
+          }
           renderLayers()
         })
       }
@@ -405,7 +422,14 @@ function renderLayers() {
       row.append(caret, icon, name, lock, eye)
       row.draggable = true
       row.addEventListener('click', e => {
-        if (e.shiftKey || e.ctrlKey || e.metaKey) select(Nova.sel.includes(id) ? Nova.sel.filter(s => s !== id) : [...Nova.sel, id])
+        if (e.shiftKey && Nova.anchor && getNode(Nova.anchor)) {
+          const order = [...list.querySelectorAll('.layer')].map(r => r.dataset.id)
+          const a = order.indexOf(Nova.anchor)
+          const b = order.indexOf(id)
+          if (a >= 0) return select(order.slice(Math.min(a, b), Math.max(a, b) + 1))
+        }
+        Nova.anchor = id
+        if (e.ctrlKey || e.metaKey || e.shiftKey) select(Nova.sel.includes(id) ? Nova.sel.filter(s => s !== id) : [...Nova.sel, id])
         else select([id])
       })
       row.addEventListener('contextmenu', e => {
@@ -472,8 +496,14 @@ function renderLayers() {
     }
   }
   addRows(Nova.doc.roots, 0)
-  if (!Nova.doc.roots.length) list.appendChild(ui.el('div', 'empty', 'Press F and drag on the canvas to draw your first frame.'))
+  if (!Nova.doc.roots.length) list.appendChild(ui.el('div', 'empty', 'Nothing here yet. Press F and drag on the canvas to draw your first frame.'))
   list.scrollTop = scroll
+  const key = Nova.sel.join(',')
+  if (key !== Nova.lastSelKey) {
+    Nova.lastSelKey = key
+    const target = list.querySelector('.layer.selected')
+    if (target) target.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }
 }
 
 function renderAssets() {
@@ -530,8 +560,8 @@ function renderPanel(force) {
   const scroll = panel.scrollTop
   panel.innerHTML = ''
   const tabs = ui.el('div', 'tabs')
-  for (const [key, label] of [['design', 'Design'], ['roblox', 'Roblox'], ['ai', '✦ AI']]) {
-    const t = ui.el('button', (Nova.panelTab === key ? 'active' : '') + (key === 'ai' ? ' ai-tab' : ''), label)
+  for (const [key, label] of [['design', 'Design'], ['roblox', 'Roblox']]) {
+    const t = ui.el('button', Nova.panelTab === key ? 'active' : '', label)
     t.addEventListener('click', () => {
       Nova.panelTab = key
       renderPanel(true)
@@ -542,8 +572,7 @@ function renderPanel(force) {
   const body = ui.el('div', 'panel-body')
   panel.appendChild(body)
   const n = Nova.sel.length ? getNode(Nova.sel[0]) : null
-  if (Nova.panelTab === 'ai') renderAiPanel(body)
-  else if (!n) renderDocPanel(body)
+  if (!n) renderDocPanel(body)
   else if (Nova.panelTab === 'roblox') renderRobloxPanel(body, n)
   else renderDesignPanel(body, n)
   panel.scrollTop = scroll
@@ -776,8 +805,8 @@ function renderLayoutSection(body, n, parent, inLayout) {
     ui.row(s, ui.seg(L.mode, [['vertical', IC.vlayout, 'Vertical'], ['horizontal', IC.hlayout, 'Horizontal'], ['grid', IC.grid, 'Grid']], v => apply(x => (x.layout.mode = v), { rerender: true, layers: true })),
       L.mode !== 'grid' ? ui.icon(IC.wrap, 'Wrap', () => apply(x => (x.layout.wrap = !L.wrap), { rerender: true }), L.wrap) : null)
   }
-  const wSel = ui.select(sizingOf(n, 'w'), sizingOptions(n, 'w', inLayout), v => apply(x => setSizing(x, 'w', v), { rerender: true }), 'mini')
-  const hSel = ui.select(sizingOf(n, 'h'), sizingOptions(n, 'h', inLayout), v => apply(x => setSizing(x, 'h', v), { rerender: true }), 'mini')
+  const wSel = ui.select(common(x => sizingOf(x, 'w')), sizingOptions(n, 'w', inLayout), v => apply(x => setSizing(x, 'w', v), { rerender: true }), 'mini')
+  const hSel = ui.select(common(x => sizingOf(x, 'h')), sizingOptions(n, 'h', inLayout), v => apply(x => setSizing(x, 'h', v), { rerender: true }), 'mini')
   const wField = ui.num('W', common(x => x.w), v => apply(x => {
     const old = x.w
     x.w = v
@@ -927,12 +956,22 @@ function renderVectorSection(body, n) {
   }
 }
 
+function mixedProp(get) {
+  const vals = Nova.sel.map(getNode).filter(Boolean).map(x => JSON.stringify(get(x)))
+  return new Set(vals).size > 1
+}
+
+function mixedRow(s, n, key, label) {
+  ui.row(s, ui.el('span', 'label', 'Mixed ' + label), ui.button('Match first', () => apply(x => (x[key] = JSON.parse(JSON.stringify(n[key]))), { rerender: true }), 'small ghost'))
+}
+
 function renderFillSection(body, n) {
   const f = n.fill
   const on = f.type !== 'none'
   const s = ui.section(body, n.type === 'text' ? 'Background' : 'Fill', [ui.icon(on ? IC.minus : IC.plus, on ? 'Remove fill' : 'Add fill', () => apply(x => (x.fill.type = on ? 'none' : 'solid'), { rerender: true }))])
   if (!on) return
-  ui.row(s, ui.select(f.type, [['solid', 'Solid'], ['gradient', 'Linear gradient']], v => apply(x => (x.fill.type = v), { rerender: true }), 'mini'))
+  if (mixedProp(x => x.fill)) return mixedRow(s, n, 'fill', 'fills')
+  ui.row(s, ui.select(common(x => x.fill.type), [['solid', 'Solid'], ['gradient', 'Linear gradient']], v => apply(x => (x.fill.type = v), { rerender: true }), 'mini'))
   if (f.type === 'solid') ui.row(s, ui.color(f.color, f.alpha, (hex, a, live) => apply(x => Object.assign(x.fill, { color: hex, alpha: a }), { live })))
   if (f.type === 'gradient') {
     const preview = ui.el('div', 'grad-preview')
@@ -954,6 +993,7 @@ function renderStrokeSection(body, n) {
   const on = n.stroke.enabled
   const s = ui.section(body, 'Stroke', [ui.icon(on ? IC.minus : IC.plus, on ? 'Remove stroke' : 'Add stroke', () => apply(x => (x.stroke.enabled = !on), { rerender: true }))])
   if (!on) return
+  if (mixedProp(x => x.stroke)) return mixedRow(s, n, 'stroke', 'strokes')
   ui.row(s, ui.color(n.stroke.color, n.stroke.alpha, (hex, a, live) => apply(x => Object.assign(x.stroke, { color: hex, alpha: a }), { live })))
   ui.row(s, ui.num('<svg viewBox="0 0 16 16"><path d="M2 4h12" stroke="currentColor"/><path d="M2 9h12" stroke="currentColor" stroke-width="2.5"/></svg>', common(x => x.stroke.width), v => apply(x => (x.stroke.width = v)), { min: 0, step: 0.5, title: 'Weight' }), ui.el('span', 'hint', 'Outside'))
 }
@@ -963,6 +1003,7 @@ function renderEffectsSection(body, n) {
   const on = sh.enabled
   const s = ui.section(body, 'Effects', [ui.icon(on ? IC.minus : IC.plus, on ? 'Remove shadow' : 'Add drop shadow', () => apply(x => (x.shadow.enabled = !on), { rerender: true }))])
   if (!on) return
+  if (mixedProp(x => x.shadow)) return mixedRow(s, n, 'shadow', 'effects')
   ui.row(s, ui.el('span', 'label', 'Drop shadow'))
   ui.row(s, ui.num('X', sh.x, v => apply(x => (x.shadow.x = v))), ui.num('Y', sh.y, v => apply(x => (x.shadow.y = v))))
   ui.row(s, ui.num('Blur', sh.blur, v => apply(x => (x.shadow.blur = v)), { min: 0 }), ui.num('Spread', sh.spread, v => apply(x => (x.shadow.spread = v))))

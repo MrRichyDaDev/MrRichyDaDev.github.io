@@ -258,15 +258,15 @@ function drawPenOverlay(ov) {
   }
   let marks = ''
   pts.forEach((p, i) => {
-    if (p.hin) marks += `<line x1="${p.x}" y1="${p.y}" x2="${p.hin.x}" y2="${p.hin.y}" stroke="#0d99ff"/><circle cx="${p.hin.x}" cy="${p.hin.y}" r="3" fill="#fff" stroke="#0d99ff"/>`
-    if (p.hout) marks += `<line x1="${p.x}" y1="${p.y}" x2="${p.hout.x}" y2="${p.hout.y}" stroke="#0d99ff"/><circle cx="${p.hout.x}" cy="${p.hout.y}" r="3" fill="#fff" stroke="#0d99ff"/>`
-    marks += `<rect x="${p.x - 4}" y="${p.y - 4}" width="8" height="8" fill="${i === 0 ? '#0d99ff' : '#fff'}" stroke="#0d99ff"/>`
+    if (p.hin) marks += `<line x1="${p.x}" y1="${p.y}" x2="${p.hin.x}" y2="${p.hin.y}" stroke="#f2f2f2"/><circle cx="${p.hin.x}" cy="${p.hin.y}" r="3" fill="#fff" stroke="#f2f2f2"/>`
+    if (p.hout) marks += `<line x1="${p.x}" y1="${p.y}" x2="${p.hout.x}" y2="${p.hout.y}" stroke="#f2f2f2"/><circle cx="${p.hout.x}" cy="${p.hout.y}" r="3" fill="#fff" stroke="#f2f2f2"/>`
+    marks += `<rect x="${p.x - 4}" y="${p.y - 4}" width="8" height="8" fill="${i === 0 ? '#000' : '#fff'}" stroke="${i === 0 ? '#fff' : '#000'}"/>`
   })
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   svg.setAttribute('class', 'pen-layer')
   svg.setAttribute('width', r.width)
   svg.setAttribute('height', r.height)
-  svg.innerHTML = `<path d="${d}" fill="none" stroke="#0d99ff" stroke-width="1.5"/>${marks}`
+  svg.innerHTML = `<path d="${d}" fill="none" stroke="#f2f2f2" stroke-width="1.5"/>${marks}`
   ov.appendChild(svg)
 }
 
@@ -461,14 +461,14 @@ function drawVectorEditOverlay(ov) {
   const pts = n.vector.points.map(p => ({ ...sc(p), hin: p.hin && sc(p.hin), hout: p.hout && sc(p.hout) }))
   let marks = ''
   pts.forEach((p, i) => {
-    for (const k of ['hin', 'hout']) if (p[k]) marks += `<line x1="${p.x}" y1="${p.y}" x2="${p[k].x}" y2="${p[k].y}" stroke="#0d99ff"/><circle cx="${p[k].x}" cy="${p[k].y}" r="4" fill="#fff" stroke="#0d99ff"/>`
-    marks += `<rect x="${p.x - 4.5}" y="${p.y - 4.5}" width="9" height="9" fill="${i === VEdit.sel ? '#0d99ff' : '#fff'}" stroke="#0d99ff"/>`
+    for (const k of ['hin', 'hout']) if (p[k]) marks += `<line x1="${p.x}" y1="${p.y}" x2="${p[k].x}" y2="${p[k].y}" stroke="#f2f2f2"/><circle cx="${p[k].x}" cy="${p[k].y}" r="4" fill="#fff" stroke="#f2f2f2"/>`
+    marks += `<rect x="${p.x - 4.5}" y="${p.y - 4.5}" width="9" height="9" fill="${i === VEdit.sel ? '#000' : '#fff'}" stroke="${i === VEdit.sel ? '#fff' : '#000'}"/>`
   })
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   svg.setAttribute('class', 'pen-layer')
   svg.setAttribute('width', r.width)
   svg.setAttribute('height', r.height)
-  svg.innerHTML = `<path d="${penPathD(pts, n.vector.closed)}" fill="none" stroke="#0d99ff" stroke-width="1.5"/>${marks}`
+  svg.innerHTML = `<path d="${penPathD(pts, n.vector.closed)}" fill="none" stroke="#f2f2f2" stroke-width="1.5"/>${marks}`
   ov.appendChild(svg)
 }
 

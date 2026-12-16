@@ -111,6 +111,7 @@ function mainMenuItems() {
     ] },
     { label: 'View', sub: [
       { label: 'Rulers', kbd: 'Shift+R', checked: Nova.rulers, action: () => ((Nova.rulers = !Nova.rulers), renderCanvas()) },
+      { label: 'Pixel grid', checked: Nova.pixelGrid, action: () => ((Nova.pixelGrid = !Nova.pixelGrid), renderCanvas()) },
       { label: 'Show / hide UI', kbd: 'Ctrl+\\', action: () => document.body.classList.toggle('hide-ui') },
       '-',
       { label: 'Zoom in', kbd: 'Ctrl++', action: () => zoomAt(1.5, ...centerOfViewport(), true) },
@@ -185,7 +186,6 @@ function paletteItems() {
   items.push({ label: 'Tools › Polygon', action: () => setTool('polygon') })
   items.push({ label: 'Tools › Star', action: () => setTool('star') })
   items.push({ label: 'Open icon library', kbd: 'Shift+I', action: () => showLeftTab('icons') })
-  items.push({ label: 'Open AI design assistant', action: () => runAction('ai') })
   items.push({ label: 'Union selection', action: () => booleanOp('union') })
   items.push({ label: 'Subtract selection', action: () => booleanOp('subtract') })
   items.push({ label: 'Add page', action: addPage })

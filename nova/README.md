@@ -13,10 +13,13 @@ You can also run just the bridge with `npm run bridge` and use the editor in a b
 
 ## What's inside
 
+- **Monochrome interface:** the whole app is black, grays and white, so only your designs bring color. Selection, guides and measurements use inverted white lines that stay visible on any background; components use dashed outlines.
 - **Home screen** with a 3D wall of your files and templates, recent files, stars, rename, duplicate and delete. Files are saved automatically in the app.
 - **Templates:** item shop, game HUD, daily rewards, settings menu, loading screen, inventory.
 - **Canvas:** frames, rectangles, ellipses, text and images; zoom and pan; rulers; snapping guides; hold Alt to measure distances; right-click menus.
-- **Pages, layers and assets:** layer search, drag to reorder or nest, lock and hide.
+- **Pages, layers and assets:** collapsible pages, layer tree with indent guides, search, drag to reorder or nest, Shift+click range select, Alt+click a caret to expand or collapse everything, hover eye and lock. Drag the inner edge of the left or right panel to resize it (double-click resets).
+- **Equal spacing:** while dragging, Nova snaps to equal gaps between neighbours and shows the distances.
+- **Zoom menu** in the right panel header: zoom in/out, fit, selection, 50/100/200%, pixel grid and rulers.
 - **Components and instances:** changes to the main component flow into every instance, and your overrides are kept. You can detach, reset or go to the main component.
 - **Properties panel:** a full color picker with eyedropper and document colors, gradients, strokes, drop shadows and opacity.
 - **Layout:** auto layout with the alignment grid, gap, padding, wrap, hug and fill; a constraints widget.
@@ -25,8 +28,7 @@ You can also run just the bridge with `npm run bridge` and use the editor in a b
 - **Preview (Ctrl+Alt+Enter):** play your UI with working buttons, hover colors, press shrink and pop or slide animations.
 - **Drawing tools:** pen (P), line (L), arrow (Shift+L), polygon, star, and shape combining (union, subtract, intersect, exclude, flatten with Ctrl+E). Vectors and arrows are sent to Roblox as uploaded images; lines stay native Frames.
 - **Vector point editing:** double-click a pen-drawn path to move anchors and bezier handles. Enter or Escape finishes, double-click an anchor to toggle its handles.
-- **Icon library (Shift+I):** a "Pack" tab with the UI Icon Pack catalog (currency, eggs, gamepasses, menu buttons, items, ranks, emojis, keyboard keys) as real images with folder chips and search, plus 2,100+ vector icons, with 1,200+ colorful cartoon icons and 900 game icons you can recolor with a cartoon outline. Click or drag them onto the canvas.
-- **AI design assistant (the AI button):** describe a screen ("pet shop with 6 pets") and it builds it on the canvas using your local Ollama models (or LM Studio). It can also redesign the selected frame.
+- **Icon library (Shift+I):** the Icons tab opens on the UI Pack catalog (currency, eggs, gamepasses, menu buttons, items, ranks, emojis, keyboard keys) as real images with folder chips and search, plus 2,100+ vector icons, with 1,200+ colorful cartoon icons and 900 game icons you can recolor with a cartoon outline. Click or drag them onto the canvas.
 - **Roblox output:** Send to Studio, Live sync, Copy Luau for the command bar (works without the plugin), Roblox JSON.
 
 ## How it maps to Roblox

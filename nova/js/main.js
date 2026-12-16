@@ -79,7 +79,33 @@ function bindEditor() {
   })
   document.getElementById('send-btn').addEventListener('click', () => sendToStudio(false))
   document.getElementById('live-toggle').addEventListener('click', () => setLive(!Nova.live))
-  document.getElementById('zoom-label').addEventListener('click', () => zoomToFit(true))
+  document.getElementById('zoom-label').addEventListener('pointerdown', e => e.stopPropagation())
+  document.getElementById('zoom-label').addEventListener('click', e => {
+    const r = e.currentTarget.getBoundingClientRect()
+    const c = centerOfViewport()
+    const to = z => zoomAt(z / Nova.zoom, ...c, true)
+    openMenu([
+      { label: 'Zoom in', kbd: 'Ctrl++', action: () => zoomAt(1.5, ...c, true) },
+      { label: 'Zoom out', kbd: 'Ctrl+-', action: () => zoomAt(1 / 1.5, ...c, true) },
+      { label: 'Zoom to fit', kbd: 'Shift+1', action: () => zoomToFit(true) },
+      { label: 'Zoom to selection', kbd: 'Shift+2', action: () => zoomToRect(selectionBounds(), true), disabled: !Nova.sel.length },
+      '-',
+      { label: 'Zoom to 50%', action: () => to(0.5) },
+      { label: 'Zoom to 100%', kbd: 'Shift+0', action: () => to(1) },
+      { label: 'Zoom to 200%', action: () => to(2) },
+      '-',
+      { label: 'Pixel grid', checked: Nova.pixelGrid, action: () => ((Nova.pixelGrid = !Nova.pixelGrid), renderCanvas()) },
+      { label: 'Rulers', kbd: 'Shift+R', checked: Nova.rulers, action: () => ((Nova.rulers = !Nova.rulers), renderCanvas()) },
+    ], Math.max(8, r.right - 224), r.bottom + 6)
+  })
+  initResizers()
+  const pagesOpen = localStorage.getItem('nova-pages-open') !== '0'
+  document.querySelector('.pages-wrap').classList.toggle('collapsed', !pagesOpen)
+  document.getElementById('pages-toggle').addEventListener('click', () => {
+    const w = document.querySelector('.pages-wrap')
+    w.classList.toggle('collapsed')
+    localStorage.setItem('nova-pages-open', w.classList.contains('collapsed') ? '0' : '1')
+  })
   document.getElementById('add-page').addEventListener('click', addPage)
   document.querySelectorAll('[data-ltab]').forEach(b => b.addEventListener('click', () => showLeftTab(b.dataset.ltab)))
   document.getElementById('shape-more').addEventListener('click', e => openShapeMenu(e.currentTarget))
@@ -104,20 +130,55 @@ function showLeftTab(tab) {
   Nova.leftTab = tab
   document.querySelectorAll('[data-ltab]').forEach(x => x.classList.toggle('active', x.dataset.ltab === tab))
   document.getElementById('left').classList.toggle('assets-mode', tab !== 'layers')
-  document.getElementById('layers-title').textContent = { layers: 'Layers', assets: 'Local components', icons: 'Icon library' }[tab]
-  document.getElementById('layer-search').placeholder = tab === 'icons' ? 'Search icons' : 'Search'
+  document.getElementById('layers-title').textContent = { layers: 'Layers', assets: 'Local components', icons: 'Icons' }[tab]
+  document.getElementById('layer-search').placeholder = tab === 'icons' ? 'Search icons' : tab === 'assets' ? 'Search components' : 'Search layers'
   renderLayers()
 }
 
+function initResizers() {
+  const root = document.documentElement
+  for (const side of ['left', 'right']) {
+    const saved = parseInt(localStorage.getItem('nova-w-' + side))
+    if (saved) root.style.setProperty('--w-' + side, Math.min(420, Math.max(200, saved)) + 'px')
+    const bar = document.getElementById('rs-' + side)
+    bar.addEventListener('pointerdown', e => {
+      e.preventDefault()
+      e.stopPropagation()
+      bar.classList.add('active')
+      document.body.classList.add('resizing')
+      const panel = document.getElementById(side)
+      const startX = e.clientX
+      const startW = panel.getBoundingClientRect().width
+      const move = ev => {
+        const w = Math.min(420, Math.max(200, startW + (side === 'left' ? ev.clientX - startX : startX - ev.clientX)))
+        root.style.setProperty('--w-' + side, w + 'px')
+        localStorage.setItem('nova-w-' + side, Math.round(w))
+        renderCanvas()
+      }
+      const up = () => {
+        bar.classList.remove('active')
+        document.body.classList.remove('resizing')
+        window.removeEventListener('pointermove', move)
+        window.removeEventListener('pointerup', up)
+      }
+      window.addEventListener('pointermove', move)
+      window.addEventListener('pointerup', up)
+    })
+    bar.addEventListener('dblclick', () => {
+      root.style.removeProperty('--w-' + side)
+      localStorage.removeItem('nova-w-' + side)
+      renderCanvas()
+    })
+  }
+}
+
 function runAction(a) {
-  if (a === 'icons') showLeftTab('icons')
-  if (a === 'ai') {
-    Nova.panelTab = 'ai'
-    renderPanel(true)
-    setTimeout(() => {
-      const t = document.querySelector('.ai-prompt')
-      if (t) t.focus()
-    }, 50)
+  if (a === 'icons') {
+    IconLib.set = 'pack'
+    IconLib.cat = 'All'
+    showLeftTab('icons')
+    const s = document.getElementById('layer-search')
+    s.focus()
   }
   if (a === 'image') pickImage()
   if (a === 'component') createComponent()

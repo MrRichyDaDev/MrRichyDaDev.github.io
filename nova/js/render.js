@@ -82,7 +82,7 @@ function styleNode(n, el, inWorld) {
     s.backgroundSize = { stretch: '100% 100%', fit: 'contain', crop: 'cover' }[n.image.fit]
     s.backgroundPosition = 'center'
     s.backgroundRepeat = 'no-repeat'
-    if (!src) s.background = 'repeating-conic-gradient(#2a2a2e 0 25%, #1d1d20 0 50%) 0 0/16px 16px'
+    if (!src) s.background = 'repeating-conic-gradient(#2a2a2a 0 25%, #1d1d1d 0 50%) 0 0/16px 16px'
   }
   if (n.type === 'text') {
     const t = n.text
@@ -105,7 +105,7 @@ function styleNode(n, el, inWorld) {
     ts.textOverflow = t.truncate ? 'ellipsis' : ''
     el.style.alignItems = { top: 'flex-start', center: 'center', bottom: 'flex-end' }[t.alignY]
   }
-  s.outline = inWorld && n.type === 'frame' && !n.parent && n.fill.type === 'none' ? `${1 / Nova.zoom}px dashed rgba(255,255,255,.14)` : ''
+  s.outline = inWorld && n.type === 'frame' && !n.parent && n.fill.type === 'none' ? `${1 / Nova.zoom}px dashed rgba(255,255,255,.18)` : ''
 }
 
 function buildStatic(id, opts = {}) {
@@ -200,7 +200,7 @@ function drawRuler(canvas, axis, sel) {
   canvas.height = rect.height * dpr
   const ctx = canvas.getContext('2d')
   ctx.scale(dpr, dpr)
-  ctx.fillStyle = '#0b0b0d'
+  ctx.fillStyle = '#0a0a0a'
   ctx.fillRect(0, 0, rect.width, rect.height)
   const len = axis === 'x' ? rect.width : rect.height
   const pan = axis === 'x' ? Nova.panX - rect.left + canvas.parentElement.getBoundingClientRect().left : Nova.panY - rect.top + canvas.parentElement.getBoundingClientRect().top
@@ -209,7 +209,7 @@ function drawRuler(canvas, axis, sel) {
   if (sel) {
     const start = (axis === 'x' ? sel.x : sel.y) * Nova.zoom + pan
     const size = (axis === 'x' ? sel.w : sel.h) * Nova.zoom
-    ctx.fillStyle = 'rgba(13,153,255,.2)'
+    ctx.fillStyle = 'rgba(255,255,255,.14)'
     if (axis === 'x') ctx.fillRect(start, 0, size, rect.height)
     else ctx.fillRect(0, start, rect.width, size)
   }
@@ -224,7 +224,7 @@ function drawRuler(canvas, axis, sel) {
       ctx.restore()
     }
   }
-  ctx.strokeStyle = '#2a2a2f'
+  ctx.strokeStyle = '#2e2e2e'
   ctx.font = '9px Inter, sans-serif'
   const first = Math.floor(-pan / Nova.zoom / step) * step
   for (let v = first; v * Nova.zoom + pan < len; v += step) {
@@ -238,12 +238,12 @@ function drawRuler(canvas, axis, sel) {
       ctx.lineTo(20, p)
     }
     ctx.stroke()
-    label(v, p, '#5d5d66')
+    label(v, p, '#666')
   }
   if (sel) {
     const a = axis === 'x' ? sel.x : sel.y
     const z = a + (axis === 'x' ? sel.w : sel.h)
-    for (const v of [a, z]) label(Math.round(v), v * Nova.zoom + pan, '#0d99ff')
+    for (const v of [a, z]) label(Math.round(v), v * Nova.zoom + pan, '#f2f2f2')
   }
 }
 
@@ -286,7 +286,7 @@ function isPurple(id) {
 function renderOverlay() {
   const ov = document.getElementById('overlay')
   ov.innerHTML = ''
-  if (Nova.zoom >= 8) {
+  if (Nova.pixelGrid && Nova.zoom >= 8) {
     ov.style.backgroundImage = 'linear-gradient(rgba(255,255,255,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.07) 1px, transparent 1px)'
     ov.style.backgroundSize = `${Nova.zoom}px ${Nova.zoom}px`
     ov.style.backgroundPosition = `${Nova.panX % Nova.zoom}px ${Nova.panY % Nova.zoom}px`
@@ -339,6 +339,10 @@ function renderOverlay() {
   }
   if (Nova.altDown && b && Nova.hover && getNode(Nova.hover) && !Nova.sel.includes(Nova.hover)) drawMeasure(ov, b, absRect(Nova.hover))
   for (const g of Guides.lines) {
+    if (g.type === 'gap') {
+      drawGap(ov, g)
+      continue
+    }
     const line = document.createElement('div')
     line.className = 'guide'
     if (g.axis === 'x') {
@@ -361,6 +365,19 @@ function renderOverlay() {
   if (Guides.marquee) ov.appendChild(box('marquee', rectToScreen(Guides.marquee)))
   drawPenOverlay(ov)
   drawVectorEditOverlay(ov)
+}
+
+function drawGap(ov, g) {
+  const horizontal = g.ax === 'x'
+  const p1 = horizontal ? toScreen(g.from, g.cross) : toScreen(g.cross, g.from)
+  const p2 = horizontal ? toScreen(g.to, g.cross) : toScreen(g.cross, g.to)
+  const line = document.createElement('div')
+  line.className = 'gap-line' + (horizontal ? ' h' : ' v')
+  line.style.cssText = `left:${Math.min(p1.x, p2.x)}px;top:${Math.min(p1.y, p2.y)}px;width:${horizontal ? Math.abs(p2.x - p1.x) : 1}px;height:${horizontal ? 1 : Math.abs(p2.y - p1.y)}px`
+  const tag = document.createElement('span')
+  tag.textContent = Math.round(g.to - g.from)
+  line.appendChild(tag)
+  ov.appendChild(line)
 }
 
 function drawMeasure(ov, a, b) {
@@ -408,8 +425,8 @@ function drawPadding(ov, n) {
 }
 
 function updateZoomLabel() {
-  const z = document.getElementById('zoom-label')
-  if (z) z.textContent = Math.round(Nova.zoom * 100) + '%'
+    const t = document.getElementById('zoom-text')
+  if (t) t.textContent = Math.round(Nova.zoom * 100) + '%'
 }
 
 function refresh(opts = {}) {

@@ -35,6 +35,9 @@ const Nova = {
   altDown: false,
   rulers: true,
   collapsed: new Set(),
+  pixelGrid: true,
+  anchor: null,
+  lastSelKey: '',
   fonts: ROBLOX_FONTS.slice().sort(),
   rbxFonts: false,
   studio: { bridge: false, plugin: false },
@@ -60,7 +63,7 @@ function newDoc() {
     pageId: page.id,
     roots: page.roots,
     assets: {},
-    settings: { sizing: 'constraints', refW: 1920, refH: 1080, bg: '#0c0c0e' },
+    settings: { sizing: 'constraints', refW: 1920, refH: 1080, bg: '#0a0a0a' },
   }
 }
 

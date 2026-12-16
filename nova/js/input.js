@@ -27,6 +27,13 @@ function setTool(t) {
 function select(ids) {
   if (VEdit.id && ids[0] !== VEdit.id) exitVectorEdit()
   Nova.sel = ids.filter(id => getNode(id))
+  for (const id of Nova.sel) {
+    let p = getNode(id).parent
+    while (p) {
+      Nova.collapsed.delete(p)
+      p = getNode(p).parent
+    }
+  }
   renderOverlay()
   renderPanel()
   renderLayers()
@@ -67,11 +74,50 @@ function frameAt(e, exclude = []) {
 }
 
 //--//Snapping//--
+function spacingSnap(r, sibs, ax, threshold) {
+  const q = ax === 'x' ? 'y' : 'x'
+  const s = ax === 'x' ? 'w' : 'h'
+  const t = ax === 'x' ? 'h' : 'w'
+  const row = sibs.filter(o => o[q] < r[q] + r[t] && o[q] + o[t] > r[q])
+  const end = o => o[ax] + o[s]
+  const before = row.filter(o => end(o) <= r[ax]).sort((a, b) => end(b) - end(a))
+  const after = row.filter(o => o[ax] >= end(r)).sort((a, b) => a[ax] - b[ax])
+  const A = before[0]
+  const B = after[0]
+  const cross = o => Math.max(o[q], r[q]) + (Math.min(o[q] + o[t], r[q] + r[t]) - Math.max(o[q], r[q])) / 2
+  const gap = (o1, o2, d) => ({ type: 'gap', ax, from: end(o1) + d, to: o2[ax] + d, cross: cross(o1) })
+  if (A && B) {
+    const ga = r[ax] - end(A)
+    const gb = B[ax] - end(r)
+    if (Math.abs(ga - gb) < threshold * 2) {
+      const d = (gb - ga) / 2
+      return { d, gaps: [{ type: 'gap', ax, from: end(A), to: r[ax] + d, cross: cross(A) }, { type: 'gap', ax, from: end(r) + d, to: B[ax], cross: cross(B) }] }
+    }
+  }
+  if (A) {
+    const AA = row.filter(o => end(o) <= A[ax]).sort((a, b) => end(b) - end(a))[0]
+    if (AA) {
+      const g1 = A[ax] - end(AA)
+      const g2 = r[ax] - end(A)
+      if (Math.abs(g1 - g2) < threshold) return { d: g1 - g2, gaps: [gap(AA, A, 0), { type: 'gap', ax, from: end(A), to: end(A) + g1, cross: cross(A) }] }
+    }
+  }
+  if (B) {
+    const BB = row.filter(o => o[ax] >= end(B)).sort((a, b) => a[ax] - b[ax])[0]
+    if (BB) {
+      const g1 = BB[ax] - end(B)
+      const g2 = B[ax] - end(r)
+      if (Math.abs(g1 - g2) < threshold) return { d: g2 - g1, gaps: [{ type: 'gap', ax, from: B[ax] - g1, to: B[ax], cross: cross(B) }, gap(B, BB, 0)] }
+    }
+  }
+  return null
+}
+
 function snapMove(rect, ids) {
   const threshold = 6 / Nova.zoom
   const first = getNode(ids[0])
-  const others = (first.parent ? getNode(first.parent).children : Nova.doc.roots).filter(id => !ids.includes(id)).map(absRect)
-  if (first.parent) others.push(absRect(first.parent))
+  const sibs = (first.parent ? getNode(first.parent).children : Nova.doc.roots).filter(id => !ids.includes(id)).map(absRect)
+  const others = first.parent ? [...sibs, absRect(first.parent)] : sibs
   const xs = [rect.x, rect.x + rect.w / 2, rect.x + rect.w]
   const ys = [rect.y, rect.y + rect.h / 2, rect.y + rect.h]
   let bestX = null
@@ -92,13 +138,38 @@ function snapMove(rect, ids) {
   }
   Guides.lines = []
   const out = { dx: 0, dy: 0 }
+  const r2 = { ...rect }
+  if (bestX) out.dx = bestX.d
+  if (bestY) out.dy = bestY.d
+  r2.x += out.dx
+  r2.y += out.dy
+  if (!bestX) {
+    const sp = spacingSnap(r2, sibs, 'x', threshold)
+    if (sp) {
+      out.dx = sp.d
+      r2.x += sp.d
+      Guides.lines.push(...sp.gaps)
+    }
+  }
+  if (!bestY) {
+    const sp = spacingSnap(r2, sibs, 'y', threshold)
+    if (sp) {
+      out.dy = sp.d
+      r2.y += sp.d
+      Guides.lines.push(...sp.gaps)
+    }
+  }
   if (bestX) {
-    out.dx = bestX.d
-    Guides.lines.push({ axis: 'x', at: bestX.at, from: Math.min(rect.y, bestX.o.y), to: Math.max(rect.y + rect.h, bestX.o.y + bestX.o.h) })
+    Guides.lines.push({ axis: 'x', at: bestX.at, from: Math.min(r2.y, bestX.o.y), to: Math.max(r2.y + r2.h, bestX.o.y + bestX.o.h) })
+    const o = bestX.o
+    if (o.y >= r2.y + r2.h) Guides.lines.push({ type: 'gap', ax: 'y', from: r2.y + r2.h, to: o.y, cross: bestX.at })
+    else if (o.y + o.h <= r2.y) Guides.lines.push({ type: 'gap', ax: 'y', from: o.y + o.h, to: r2.y, cross: bestX.at })
   }
   if (bestY) {
-    out.dy = bestY.d
-    Guides.lines.push({ axis: 'y', at: bestY.at, from: Math.min(rect.x, bestY.o.x), to: Math.max(rect.x + rect.w, bestY.o.x + bestY.o.w) })
+    Guides.lines.push({ axis: 'y', at: bestY.at, from: Math.min(r2.x, bestY.o.x), to: Math.max(r2.x + r2.w, bestY.o.x + bestY.o.w) })
+    const o = bestY.o
+    if (o.x >= r2.x + r2.w) Guides.lines.push({ type: 'gap', ax: 'x', from: r2.x + r2.w, to: o.x, cross: bestY.at })
+    else if (o.x + o.w <= r2.x) Guides.lines.push({ type: 'gap', ax: 'x', from: o.x + o.w, to: r2.x, cross: bestY.at })
   }
   return out
 }

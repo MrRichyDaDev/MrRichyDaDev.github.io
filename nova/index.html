@@ -72,11 +72,12 @@
       <label class="lp-search"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5" stroke="currentColor" fill="none"/><path d="M10.5 10.5l3 3" stroke="currentColor"/></svg><input id="layer-search" placeholder="Search" spellcheck="false"></label>
     </div>
     <div class="pages-wrap">
-      <div class="sub-head"><span>Pages</span><button id="add-page" class="icon-btn" title="Add page"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.3"/></svg></button></div>
+      <div class="sub-head pages-head"><button id="pages-toggle" class="sub-toggle"><svg viewBox="0 0 16 16"><path d="M6 4l4 4-4 4" fill="currentColor"/></svg><span>Pages</span></button><button id="add-page" class="icon-btn" title="Add page"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.3"/></svg></button></div>
       <div id="pages"></div>
     </div>
     <div class="sub-head layers-head"><span id="layers-title">Layers</span></div>
     <div id="layers"></div>
+    <div class="resizer" id="rs-left" data-side="left"></div>
   </aside>
 
   <section id="viewport" data-mode="select">
@@ -108,7 +109,6 @@
         <button data-action="palette" data-tip="Quick actions" data-kbd="Ctrl+K"><svg viewBox="0 0 16 16"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h7" stroke="currentColor" stroke-width="1.3"/></svg></button>
       </div>
       <span class="tb-sep"></span>
-      <button class="tb-ai" data-action="ai" data-tip="Design assistant"><svg viewBox="0 0 16 16"><path d="M8 1.5l1.6 4.4 4.4 1.6-4.4 1.6L8 13.5l-1.6-4.4L2 7.5l4.4-1.6z" fill="currentColor"/></svg><span>AI</span></button>
       <button class="tb-play" data-action="preview" data-tip="Preview" data-kbd="Ctrl+Alt+Enter"><svg viewBox="0 0 16 16"><path d="M5 3l8 5-8 5z" fill="currentColor"/></svg><span>Preview</span></button>
     </nav>
   </section>
@@ -117,11 +117,12 @@
     <div class="rp-head">
       <div class="studio-status"><span class="studio-dot off"></span><span class="studio-label">Bridge offline</span></div>
       <div class="spacer"></div>
-      <button id="zoom-label" class="zoom" title="Zoom to fit (Shift+1)">100%</button>
+      <button id="zoom-label" class="zoom" data-tip="Zoom options" data-kbd="Shift+1"><span id="zoom-text">100%</span><svg viewBox="0 0 16 16"><path d="M4.5 6.5L8 10l3.5-3.5" stroke="currentColor" fill="none" stroke-width="1.3"/></svg></button>
       <button id="live-toggle" class="live-toggle" title="Send every change to Studio">Live</button>
       <button id="send-btn" class="send" title="Send to Studio (Ctrl+Enter)">Send</button>
     </div>
     <div id="props"></div>
+    <div class="resizer" id="rs-right" data-side="right"></div>
   </aside>
 </div>
 
@@ -143,7 +144,6 @@
 <script src="js/menu.js"></script>
 <script src="js/preview.js"></script>
 <script src="js/templates.js"></script>
-<script src="js/ai.js"></script>
 <script src="js/home.js"></script>
 <script src="js/io.js"></script>
 <script src="js/bridge.js"></script>

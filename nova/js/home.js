@@ -50,8 +50,7 @@ function docThumb(doc, w, h, art) {
   holder.className = 'doc-thumb'
   holder.style.width = w + 'px'
   holder.style.height = h + 'px'
-  const colors = art || ['#2a2a35', '#0c0c10']
-  holder.style.background = `radial-gradient(120% 90% at 20% 10%, ${colors[0]}66, transparent 60%), radial-gradient(100% 80% at 90% 100%, ${colors[1]}, transparent 70%), #0b0b0e`
+    holder.style.background = 'radial-gradient(120% 90% at 20% 10%, #2a2a2a, transparent 60%), radial-gradient(100% 80% at 90% 100%, #161616, transparent 70%), #0b0b0b'
   const saved = Nova.doc
   try {
     Nova.doc = doc
@@ -164,7 +163,7 @@ function renderWall(items) {
   Wall.items = items
   Wall.cards = []
   if (!items.length) return
-  const thumbs = items.map(it => docThumb(it.doc, 440, 280, it.art || ['#6d5dfc', '#16122e']))
+  const thumbs = items.map(it => docThumb(it.doc, 440, 280, null))
   const rows = [-14, 0, 14]
   const perRow = 18
   const step = 360 / perRow

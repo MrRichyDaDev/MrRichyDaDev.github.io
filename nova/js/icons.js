@@ -254,7 +254,7 @@ function renderIconPanel(list) {
   IconLib.replace = !!(sel && (pack ? sel.type === 'image' && sel.image.pack : sel.type === 'vector' && sel.vector.kind === 'icon'))
   if (IconLib.replace) wrap.appendChild(ui.el('div', 'icon-banner', 'Click an icon to swap the selected one'))
   const top = ui.el('div', 'icon-top')
-  top.appendChild(ui.seg(IconLib.set, [['pack', 'Pack'], ['fluent', 'Cartoon'], ['game', 'Game']], v => {
+  top.appendChild(ui.seg(IconLib.set, [['pack', 'UI Pack'], ['fluent', 'Cartoon'], ['game', 'Game']], v => {
     IconLib.set = v
     IconLib.cat = 'All'
     renderIconPanel(list)

@@ -64,6 +64,13 @@ function canvasMenuItems() {
     { label: 'Frame selection', kbd: 'Ctrl+Alt+G', action: () => groupSelection(false, true), disabled: !has },
     { label: 'Ungroup', kbd: 'Ctrl+Shift+G', action: ungroupSelection, disabled: !isFrame },
     { label: 'Add auto layout', kbd: 'Shift+A', action: toggleAutoLayout, disabled: !has },
+    { label: 'Boolean', hidden: Nova.sel.length < 2, sub: [
+      { label: 'Union', action: () => booleanOp('union') },
+      { label: 'Subtract', action: () => booleanOp('subtract') },
+      { label: 'Intersect', action: () => booleanOp('intersect') },
+      { label: 'Exclude', action: () => booleanOp('exclude') },
+    ] },
+    { label: 'Flatten to vector', kbd: 'Ctrl+E', action: flattenSelection, hidden: !(n && (n.type === 'rect' || n.type === 'ellipse')) },
     '-',
     { label: 'Create component', kbd: 'Ctrl+Alt+K', action: createComponent, disabled: !has || (n && (n.component || n.instanceOf)), hidden: n && n.instanceOf },
     { label: 'Go to main component', action: goToMain, hidden: !(n && (n.instanceOf || n.master)) },
@@ -118,6 +125,12 @@ function mainMenuItems() {
       { label: 'Ungroup', kbd: 'Ctrl+Shift+G', action: ungroupSelection },
       { label: 'Add auto layout', kbd: 'Shift+A', action: toggleAutoLayout },
       '-',
+      { label: 'Union', action: () => booleanOp('union') },
+      { label: 'Subtract', action: () => booleanOp('subtract') },
+      { label: 'Intersect', action: () => booleanOp('intersect') },
+      { label: 'Exclude', action: () => booleanOp('exclude') },
+      { label: 'Flatten to vector', kbd: 'Ctrl+E', action: flattenSelection },
+      '-',
       { label: 'Create component', kbd: 'Ctrl+Alt+K', action: createComponent },
       { label: 'Detach instance', kbd: 'Ctrl+Alt+B', action: detachInstance },
       '-',
@@ -166,6 +179,15 @@ function paletteItems() {
   items.push({ label: 'Tools › Rectangle', kbd: 'R', action: () => setTool('rect') })
   items.push({ label: 'Tools › Ellipse', kbd: 'O', action: () => setTool('ellipse') })
   items.push({ label: 'Tools › Text', kbd: 'T', action: () => setTool('text') })
+  items.push({ label: 'Tools › Pen', kbd: 'P', action: () => setTool('pen') })
+  items.push({ label: 'Tools › Line', kbd: 'L', action: () => setTool('line') })
+  items.push({ label: 'Tools › Arrow', kbd: 'Shift+L', action: () => setTool('arrow') })
+  items.push({ label: 'Tools › Polygon', action: () => setTool('polygon') })
+  items.push({ label: 'Tools › Star', action: () => setTool('star') })
+  items.push({ label: 'Open icon library', kbd: 'Shift+I', action: () => showLeftTab('icons') })
+  items.push({ label: 'Open AI design assistant', action: () => runAction('ai') })
+  items.push({ label: 'Union selection', action: () => booleanOp('union') })
+  items.push({ label: 'Subtract selection', action: () => booleanOp('subtract') })
   items.push({ label: 'Add page', action: addPage })
   items.push({ label: 'Preview', kbd: 'Ctrl+Alt+Enter', action: () => openPreview() })
   for (const c of componentsList()) items.push({ label: 'Place component › ' + c.name, action: () => insertInstance(c.id) })
@@ -249,8 +271,8 @@ function openPalette() {
 //--//Shortcuts//--
 function showShortcuts() {
   const groups = {
-    Tools: [['Move', 'V'], ['Frame', 'F or A'], ['Rectangle', 'R'], ['Ellipse', 'O'], ['Text', 'T'], ['Image', 'I'], ['Hand', 'H or Space']],
-    Edit: [['Undo / redo', 'Ctrl+Z / Ctrl+Shift+Z'], ['Duplicate', 'Ctrl+D'], ['Group / ungroup', 'Ctrl+G / Ctrl+Shift+G'], ['Frame selection', 'Ctrl+Alt+G'], ['Auto layout', 'Shift+A'], ['Nudge', 'Arrows (+Shift)'], ['Reorder', '[ ] or Ctrl+[ ]'], ['Select parent / children', 'Esc / Enter']],
+    Tools: [['Move', 'V'], ['Frame', 'F or A'], ['Rectangle', 'R'], ['Line / arrow', 'L / Shift+L'], ['Ellipse', 'O'], ['Pen', 'P'], ['Text', 'T'], ['Image', 'I'], ['Icon library', 'Shift+I'], ['Hand', 'H or Space']],
+    Edit: [['Flatten to vector', 'Ctrl+E'], ['Undo / redo', 'Ctrl+Z / Ctrl+Shift+Z'], ['Duplicate', 'Ctrl+D'], ['Group / ungroup', 'Ctrl+G / Ctrl+Shift+G'], ['Frame selection', 'Ctrl+Alt+G'], ['Auto layout', 'Shift+A'], ['Nudge', 'Arrows (+Shift)'], ['Reorder', '[ ] or Ctrl+[ ]'], ['Select parent / children', 'Esc / Enter']],
     Components: [['Create component', 'Ctrl+Alt+K'], ['Detach instance', 'Ctrl+Alt+B']],
     View: [['Zoom', 'Ctrl+wheel, Ctrl+ +/-'], ['Fit / selection / 100%', 'Shift+1 / 2 / 0'], ['Rulers', 'Shift+R'], ['Hide UI', 'Ctrl+\\'], ['Measure', 'Hold Alt'], ['Quick actions', 'Ctrl+K']],
     Roblox: [['Send to Studio', 'Ctrl+Enter'], ['Preview', 'Ctrl+Alt+Enter'], ['Layer tags', '[button] [scroll] [input] [group]']],

@@ -205,7 +205,7 @@ const ui = {
   icon(svg, title, onClick, active) {
     const b = ui.el('button', 'icon-btn' + (active ? ' active' : ''))
     b.innerHTML = svg
-    b.title = title
+    b.dataset.tip = title
     b.addEventListener('click', onClick)
     return b
   },
@@ -345,6 +345,8 @@ let layerDrag = null
 function layerIcon(n) {
   if (n.component) return IC.component
   if (n.instanceOf) return IC.instance
+  if (n.type === 'vector') return n.vector.kind === 'icon' ? '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5" stroke="currentColor" fill="none"/><circle cx="6" cy="7" r=".9" fill="currentColor"/><circle cx="10" cy="7" r=".9" fill="currentColor"/><path d="M5.8 9.8c1.2 1.2 3.2 1.2 4.4 0" stroke="currentColor" fill="none"/></svg>' : TOOL_ICONS.pen
+  if (n.line) return TOOL_ICONS.line
   if (hasLayout(n)) return n.layout.mode === 'horizontal' ? IC.hlayout : n.layout.mode === 'grid' ? IC.grid : IC.vlayout
   return IC[n.type]
 }
@@ -353,6 +355,7 @@ function renderLayers() {
   const list = document.getElementById('layers')
   if (!list) return
   if (Nova.leftTab === 'assets') return renderAssets()
+  if (Nova.leftTab === 'icons') return renderIconPanel(list)
   const scroll = list.scrollTop
   list.innerHTML = ''
   const filter = Nova.layerFilter.trim().toLowerCase()
@@ -527,8 +530,8 @@ function renderPanel(force) {
   const scroll = panel.scrollTop
   panel.innerHTML = ''
   const tabs = ui.el('div', 'tabs')
-  for (const [key, label] of [['design', 'Design'], ['roblox', 'Roblox']]) {
-    const t = ui.el('button', Nova.panelTab === key ? 'active' : '', label)
+  for (const [key, label] of [['design', 'Design'], ['roblox', 'Roblox'], ['ai', '✦ AI']]) {
+    const t = ui.el('button', (Nova.panelTab === key ? 'active' : '') + (key === 'ai' ? ' ai-tab' : ''), label)
     t.addEventListener('click', () => {
       Nova.panelTab = key
       renderPanel(true)
@@ -539,14 +542,51 @@ function renderPanel(force) {
   const body = ui.el('div', 'panel-body')
   panel.appendChild(body)
   const n = Nova.sel.length ? getNode(Nova.sel[0]) : null
-  if (!n) renderDocPanel(body)
+  if (Nova.panelTab === 'ai') renderAiPanel(body)
+  else if (!n) renderDocPanel(body)
   else if (Nova.panelTab === 'roblox') renderRobloxPanel(body, n)
   else renderDesignPanel(body, n)
   panel.scrollTop = scroll
 }
 
+const FRAME_PRESETS = [
+  ['Desktop', 1920, 1080],
+  ['Laptop', 1366, 768],
+  ['HUD 720p', 1280, 720],
+  ['Tablet', 1024, 768],
+  ['Phone landscape', 844, 390],
+  ['Phone portrait', 390, 844],
+  ['Popup', 600, 440],
+  ['Square panel', 560, 560],
+  ['Button', 220, 64],
+  ['Card', 180, 220],
+]
+
+function addPresetFrame(name, w, h) {
+  const rects = Nova.doc.roots.map(absRect)
+  const n = makeNode('frame', { name, w, h })
+  n.x = rects.length ? Math.max(...rects.map(r => r.x + r.w)) + 100 : 0
+  n.y = rects.length ? Math.min(...rects.map(r => r.y)) : 0
+  if (w < 400) n.fill.color = '#ffffff'
+  addNode(n, null, null)
+  Nova.sel = [n.id]
+  setTool('select')
+  commit()
+  refresh()
+  zoomToRect(absRect(n.id), true)
+}
+
 function renderDocPanel(body) {
   const s = Nova.doc.settings
+  if (Nova.tool === 'frame') {
+    const fp = ui.section(body, 'Frame presets')
+    for (const [name, w, h] of FRAME_PRESETS) {
+      const b = ui.el('button', 'preset')
+      b.innerHTML = `<span>${name}</span><span class="preset-size">${w} × ${h}</span>`
+      b.addEventListener('click', () => addPresetFrame(name, w, h))
+      fp.appendChild(b)
+    }
+  }
   const page = ui.section(body, 'Page')
   ui.row(page, ui.color(s.bg, 1, (hex, a, live) => {
     s.bg = hex
@@ -624,6 +664,19 @@ function renderDesignPanel(body, n) {
   ui.row(pos, ui.num(IC.rotate, common(x => x.rotation), v => apply(x => (x.rotation = v)), { suffix: '°', title: 'Rotation' }), ui.el('span'))
   if (parent && !inLayout && !many) renderConstraints(pos, n)
 
+  if (Nova.sel.length > 1) {
+    const bo = ui.section(body, 'Combine shapes')
+    const row = ui.el('div', 'align-row')
+    row.append(
+      ui.icon('<svg viewBox="0 0 16 16"><path d="M2 2h8v4h4v8H6v-4H2z" fill="currentColor"/></svg>', 'Union', () => booleanOp('union')),
+      ui.icon('<svg viewBox="0 0 16 16"><path d="M2 2h8v4H6v4H2z" fill="currentColor"/><path d="M6.5 6.5h7v7h-7z" stroke="currentColor" fill="none"/></svg>', 'Subtract', () => booleanOp('subtract')),
+      ui.icon('<svg viewBox="0 0 16 16"><path d="M2.5 2.5h7v7h-7zM6.5 6.5h7v7h-7z" stroke="currentColor" fill="none"/><path d="M6 6h4v4H6z" fill="currentColor"/></svg>', 'Intersect', () => booleanOp('intersect')),
+      ui.icon('<svg viewBox="0 0 16 16"><path d="M2 2h8v4H6v4H2zM10 6h4v8H6v-4h4z" fill="currentColor"/></svg>', 'Exclude', () => booleanOp('exclude')),
+      ui.icon('<svg viewBox="0 0 16 16"><path d="M3 13l4-10 2 6 4-2" stroke="currentColor" fill="none" stroke-width="1.3"/></svg>', 'Flatten to vector (Ctrl+E)', flattenSelection),
+    )
+    bo.appendChild(row)
+  }
+
   renderLayoutSection(body, n, parent, inLayout)
 
   const app = ui.section(body, 'Appearance', [ui.icon(n.visible ? IC.eye : IC.eyeOff, 'Show / hide', () => apply(x => (x.visible = !n.visible), { layers: true, rerender: true }))])
@@ -632,8 +685,11 @@ function renderDesignPanel(body, n) {
 
   if (n.type === 'text') renderTextSection(body, n)
   if (n.type === 'image') renderImageSection(body, n)
-  renderFillSection(body, n)
-  renderStrokeSection(body, n)
+  if (n.type === 'vector') renderVectorSection(body, n)
+  if (!(n.type === 'vector' && n.vector.kind === 'icon')) {
+    renderFillSection(body, n)
+    renderStrokeSection(body, n)
+  }
   renderEffectsSection(body, n)
 
   const ex = ui.section(body, 'Export')
@@ -836,6 +892,39 @@ function renderImageSection(body, n) {
   ui.row(s, ui.seg(img.fit, [['stretch', 'Stretch'], ['fit', 'Fit'], ['crop', 'Crop']], v => apply(x => x.image && (x.image.fit = v))))
   ui.row(s, ui.el('span', 'label', 'Tint'), ui.color(img.tint, 1, (hex, a, live) => apply(x => x.image && (x.image.tint = hex), { live }), { noAlpha: true }))
   ui.row(s, ui.el('span', 'label', 'Asset ID'), ui.text(img.assetId, v => apply(x => x.image && (x.image.assetId = v.replace(/\D/g, ''))), 'uploads on send'))
+}
+
+function renderVectorSection(body, n) {
+  const v = n.vector
+  if (v.kind === 'icon') {
+    const s = ui.section(body, 'Icon')
+    const top = ui.el('div', 'icon-current')
+    const prev = ui.el('div', 'icon-prev')
+    prev.style.backgroundImage = svgUrl(n)
+    const info = ui.el('div')
+    info.innerHTML = `<div class="ic-name">${prettyIcon(v.icon)}</div><div class="hint">${v.set === 'fluent' ? 'Cartoon set' : 'Game set'}</div>`
+    top.append(prev, info)
+    s.appendChild(top)
+    ui.row(s, ui.button('Swap icon', () => {
+      Nova.leftTab = 'icons'
+      document.querySelectorAll('[data-ltab]').forEach(x => x.classList.toggle('active', x.dataset.ltab === 'icons'))
+      document.getElementById('left').classList.add('assets-mode')
+      renderLayers()
+    }))
+    if (v.set === 'game') {
+      ui.row(s, ui.el('span', 'label', 'Color'), ui.color(v.tint || '#ffcc33', 1, (hex, a, live) => apply(x => x.vector && (x.vector.tint = hex), { live }), { noAlpha: true }))
+      ui.row(s, ui.el('span', 'label', 'Outline'), ui.toggle(v.outline !== false, on => apply(x => x.vector && (x.vector.outline = on), { rerender: true })))
+      if (v.outline !== false) ui.row(s, ui.color(v.outlineColor || '#1d1630', 1, (hex, a, live) => apply(x => x.vector && (x.vector.outlineColor = hex), { live }), { noAlpha: true }), ui.num('W', v.outlineWidth || 46, val => apply(x => x.vector && (x.vector.outlineWidth = val)), { min: 0, max: 120, step: 2 }))
+      ui.row(s, ui.el('span', 'label', 'Shine'), ui.toggle(v.shine !== false, on => apply(x => x.vector && (x.vector.shine = on))))
+    }
+    s.appendChild(ui.el('p', 'hint', 'Icons become ImageLabels. The Studio plugin uploads them the first time you send.'))
+    return
+  }
+  if (v.shape === 'polygon' || v.shape === 'star') {
+    const s = ui.section(body, v.shape === 'star' ? 'Star' : 'Polygon')
+    ui.row(s, ui.num(v.shape === 'star' ? 'Points' : 'Sides', v.sides, val => apply(x => x.vector && ((x.vector.sides = Math.round(val)), refreshShapePath(x))), { min: 3, max: 60 }),
+      v.shape === 'star' ? ui.num('Ratio', Math.round(v.ratio * 100), val => apply(x => x.vector && ((x.vector.ratio = val / 100), refreshShapePath(x))), { min: 5, max: 100, suffix: '%' }) : ui.el('span'))
+  }
 }
 
 function renderFillSection(body, n) {

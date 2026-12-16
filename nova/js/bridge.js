@@ -61,6 +61,17 @@ async function buildPayloads(roots) {
     if (!Nova.rasterCache.has(ref)) Nova.rasterCache.set(ref, await rasterize(ref))
     rasters.set(ref, Nova.rasterCache.get(ref))
   }
+  const vectors = []
+  for (const r of roots) for (const id of [r, ...descendants(r)]) if (getNode(id).type === 'vector' && getNode(id).visible) vectors.push(getNode(id))
+  if (vectors.some(v => v.vector.kind === 'icon')) await loadIcons().catch(() => {})
+  if (!Nova.rasterCache) Nova.rasterCache = new Map()
+  for (const v of vectors) {
+    const svg = svgFor(v)
+    const key = svg + '|' + Math.round(v.w) + 'x' + Math.round(v.h)
+    if (!Nova.rasterCache.has(key)) Nova.rasterCache.set(key, await rasterizeSvg(svg, v.w, v.h).catch(() => null))
+    const r = Nova.rasterCache.get(key)
+    if (r) rasters.set('vec:' + v.id, r)
+  }
   return roots.map(r => exportRoot(r, rasters))
 }
 

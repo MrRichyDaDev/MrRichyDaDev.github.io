@@ -23,6 +23,9 @@ You can also run just the bridge with `npm run bridge` and use the editor in a b
 - **Typography:** every Roblox font (read from your Studio install), weights, case, line height, outline, TextScaled, truncate and RichText.
 - **Quick actions (Ctrl+K)**, a full shortcut sheet (Ctrl+Shift+?), main menu, undo and redo.
 - **Preview (Ctrl+Alt+Enter):** play your UI with working buttons, hover colors, press shrink and pop or slide animations.
+- **Drawing tools:** pen (P), line (L), arrow (Shift+L), polygon, star, and shape combining (union, subtract, intersect, exclude, flatten with Ctrl+E). Vectors and arrows are sent to Roblox as uploaded images; lines stay native Frames.
+- **Icon library (Shift+I):** 2,100+ icons, with 1,200+ colorful cartoon icons and 900 game icons you can recolor with a cartoon outline. Click or drag them onto the canvas.
+- **AI design assistant (the AI button):** describe a screen ("pet shop with 6 pets") and it builds it on the canvas using your local Ollama models (or LM Studio). It can also redesign the selected frame.
 - **Roblox output:** Send to Studio, Live sync, Copy Luau for the command bar (works without the plugin), Roblox JSON.
 
 ## How it maps to Roblox
@@ -48,3 +51,7 @@ Press Ctrl+Shift+? in the app for the full list.
 
 
 V move · F frame · R rectangle · O ellipse · T text · I image · H hand · Space+drag pan · Ctrl+wheel zoom · Shift+1 fit · Shift+2 selection · Shift+A auto layout · Ctrl+G / Ctrl+Shift+G group / ungroup · Ctrl+D duplicate · [ ] reorder · Ctrl+Shift+H hide · Ctrl+Shift+L lock · Alt while dragging skips snapping · Ctrl+Enter send to Studio
+
+## Credits
+
+Icons: Fluent Emoji by Microsoft (MIT) and game-icons.net by Lorc, Delapouite and contributors (CC BY 3.0). Shape combining uses Paper.js (MIT). See vendor/LICENSES.md.

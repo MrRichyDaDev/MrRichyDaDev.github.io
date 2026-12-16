@@ -62,6 +62,11 @@ function scanFonts() {
   return fontCache
 }
 
+function aiBase(provider, endpoint) {
+  const base = (endpoint || (provider === 'openai' ? 'http://127.0.0.1:1234' : 'http://127.0.0.1:11434')).replace(/\/+$/, '')
+  return /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(base) ? base : null
+}
+
 //--//Http//--
 function send(res, code, body, type = 'application/json') {
   res.writeHead(code, {
@@ -143,6 +148,46 @@ async function handle(req, res) {
       clearTimeout(timer)
     })
     return
+  }
+
+  if (url.pathname === '/ai/models') {
+    const provider = url.searchParams.get('provider') || 'ollama'
+    const base = aiBase(provider, url.searchParams.get('endpoint'))
+    if (!base) return send(res, 400, { error: 'The AI address must be on this computer (localhost or 127.0.0.1)' })
+    try {
+      if (provider === 'ollama') {
+        const data = await (await fetch(base + '/api/tags')).json()
+        return send(res, 200, { models: (data.models || []).map(m => m.name) })
+      }
+      const data = await (await fetch(base + '/v1/models')).json()
+      return send(res, 200, { models: (data.data || []).map(m => m.id) })
+    } catch (err) {
+      return send(res, 502, { error: 'AI server not reachable at ' + base })
+    }
+  }
+
+  if (url.pathname === '/ai/chat' && req.method === 'POST') {
+    const body = JSON.parse(await readBody(req))
+    const base = aiBase(body.provider, body.endpoint)
+    if (!base) return send(res, 400, { error: 'The AI address must be on this computer (localhost or 127.0.0.1)' })
+    const ctrl = new AbortController()
+    const timer = setTimeout(() => ctrl.abort(), 240000)
+    try {
+      if (body.provider === 'openai') {
+        const r = await fetch(base + '/v1/chat/completions', { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: body.model, messages: body.messages, temperature: 0.5, response_format: { type: 'json_object' } }) })
+        const data = await r.json()
+        if (!r.ok) return send(res, 502, { error: (data.error && data.error.message) || 'Model error' })
+        return send(res, 200, { content: data.choices[0].message.content })
+      }
+      const r = await fetch(base + '/api/chat', { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: body.model, messages: body.messages, stream: false, format: 'json', options: { temperature: 0.5, num_ctx: 8192 } }) })
+      const data = await r.json()
+      if (!r.ok) return send(res, 502, { error: data.error || 'Model error' })
+      return send(res, 200, { content: data.message.content })
+    } catch (err) {
+      return send(res, 502, { error: err.name === 'AbortError' ? 'The model took too long' : 'AI server not reachable at ' + base })
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   if (url.pathname === '/fonts') {

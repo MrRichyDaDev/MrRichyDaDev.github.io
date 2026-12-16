@@ -350,6 +350,7 @@ function onKeyDown(e) {
     renderOverlay()
     return
   }
+  if (Pen.active && (k === 'enter' || k === 'escape')) return e.preventDefault(), finishPen(false)
   if (document.getElementById('preview').classList.contains('open')) {
     if (k === 'escape') closePreview()
     return
@@ -388,6 +389,7 @@ function onKeyDown(e) {
   if (mod && k === '0') return e.preventDefault(), zoomAt(1 / Nova.zoom, ...centerOfViewport(), true)
   if (mod && k === ']') return reorder(e.altKey ? 'top' : 'up')
   if (mod && k === '[') return reorder(e.altKey ? 'bottom' : 'down')
+  if (mod && k === 'e') return e.preventDefault(), flattenSelection()
   if (mod) return
   if (e.shiftKey && k === 'a') return toggleAutoLayout()
   if (e.shiftKey && e.code === 'Digit1') return zoomToFit(true)
@@ -416,9 +418,11 @@ function onKeyDown(e) {
     const step = e.shiftKey ? 10 : 1
     return nudge(k === 'arrowleft' ? -step : k === 'arrowright' ? step : 0, k === 'arrowup' ? -step : k === 'arrowdown' ? step : 0)
   }
-  const tools = { v: 'select', f: 'frame', a: 'frame', r: 'rect', o: 'ellipse', t: 'text', h: 'hand' }
+  if (e.shiftKey && k === 'l') return setTool('arrow')
+  const tools = { v: 'select', f: 'frame', a: 'frame', r: 'rect', o: 'ellipse', t: 'text', h: 'hand', l: 'line', p: 'pen' }
   if (tools[k]) return setTool(tools[k])
-  if (k === 'i' && e.shiftKey === false) return pickImage()
+  if (k === 'i' && e.shiftKey) return showLeftTab('icons')
+  if (k === 'i') return pickImage()
 }
 
 function onKeyUp(e) {

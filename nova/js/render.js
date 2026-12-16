@@ -61,13 +61,21 @@ function styleNode(n, el, inWorld) {
   s.opacity = n.opacity
   s.display = n.visible ? '' : 'none'
   s.overflow = n.type === 'frame' && n.clip ? 'hidden' : 'visible'
-  s.background = fillCss(n.fill)
-  s.borderRadius = n.type === 'ellipse' ? '50%' : n.radius ? n.radius + 'px' : ''
-  const shadows = []
   const sh = n.shadow
-  if (sh && sh.enabled && n.type !== 'text') shadows.push(`${sh.x}px ${sh.y}px ${sh.blur}px ${sh.spread}px ${rgba(sh.color, sh.alpha)}`)
-  if (n.stroke.enabled && n.stroke.width > 0 && n.type !== 'text') shadows.unshift(`0 0 0 ${n.stroke.width}px ${rgba(n.stroke.color, n.stroke.alpha)}`)
-  s.boxShadow = shadows.join(', ')
+  if (n.type === 'vector') {
+    s.background = `${svgUrl(n)} center/100% 100% no-repeat`
+    s.borderRadius = ''
+    s.boxShadow = ''
+    s.filter = sh && sh.enabled ? `drop-shadow(${sh.x}px ${sh.y}px ${sh.blur / 2}px ${rgba(sh.color, sh.alpha)})` : ''
+  } else {
+    s.background = n.fill.type === 'gradient' ? `${gradientUrl(n.fill)} center/100% 100% no-repeat` : fillCss(n.fill)
+    s.borderRadius = n.type === 'ellipse' ? '50%' : n.radius ? n.radius + 'px' : ''
+    const shadows = []
+    if (sh && sh.enabled && n.type !== 'text') shadows.push(`${sh.x}px ${sh.y}px ${sh.blur}px ${sh.spread}px ${rgba(sh.color, sh.alpha)}`)
+    if (n.stroke.enabled && n.stroke.width > 0 && n.type !== 'text') shadows.unshift(`0 0 0 ${n.stroke.width}px ${rgba(n.stroke.color, n.stroke.alpha)}`)
+    s.boxShadow = shadows.join(', ')
+    s.filter = ''
+  }
   if (n.type === 'image') {
     const src = Nova.doc.assets[n.image.ref]
     s.backgroundImage = src ? `url(${src})` : ''
@@ -114,17 +122,47 @@ function buildStatic(id, opts = {}) {
 }
 
 //--//Canvas//--
+function nodeSig(n) {
+  const { children, parent, ...rest } = n
+  return JSON.stringify(rest) + (n.type === 'frame' && !n.parent ? Nova.zoom : '') + (Nova.editingText === n.id ? 'e' : '')
+}
+
 function syncChildren(container, ids) {
+  const kids = []
+  for (const c of container.children) if (c.classList.contains('node')) kids.push(c)
   ids.forEach((id, i) => {
     const n = getNode(id)
     const el = elFor(n)
-    styleNode(n, el, true)
-    const kids = container.querySelectorAll(':scope > .node')
-    if (kids[i] !== el) container.insertBefore(el, kids[i] || null)
-    if (n.children.length || el.querySelector(':scope > .node')) syncChildren(el, n.children)
+    const sig = nodeSig(n)
+    if (el._sig !== sig) {
+      styleNode(n, el, true)
+      el._sig = sig
+    }
+    if (kids[i] !== el) {
+      container.insertBefore(el, kids[i] || null)
+      const old = kids.indexOf(el)
+      if (old >= 0) kids.splice(old, 1)
+      kids.splice(i, 0, el)
+    }
+    if (n.children.length || el.lastElementChild && el.lastElementChild.classList.contains('node')) syncChildren(el, n.children)
   })
-  const kids = container.querySelectorAll(':scope > .node')
   for (let i = ids.length; i < kids.length; i++) kids[i].remove()
+}
+
+let renderQueued = null
+
+function queueRender(withLayout) {
+  if (renderQueued) {
+    renderQueued.layout = renderQueued.layout || withLayout
+    return
+  }
+  renderQueued = { layout: withLayout }
+  requestAnimationFrame(() => {
+    const q = renderQueued
+    renderQueued = null
+    if (q.layout) relayout()
+    renderCanvas()
+  })
 }
 
 function renderCanvas() {
@@ -248,6 +286,13 @@ function isPurple(id) {
 function renderOverlay() {
   const ov = document.getElementById('overlay')
   ov.innerHTML = ''
+  if (Nova.zoom >= 8) {
+    ov.style.backgroundImage = 'linear-gradient(rgba(255,255,255,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.07) 1px, transparent 1px)'
+    ov.style.backgroundSize = `${Nova.zoom}px ${Nova.zoom}px`
+    ov.style.backgroundPosition = `${Nova.panX % Nova.zoom}px ${Nova.panY % Nova.zoom}px`
+  } else if (ov.style.backgroundImage) {
+    ov.style.backgroundImage = ''
+  }
   for (const id of Nova.doc.roots) {
     const n = getNode(id)
     if (n.type !== 'frame' || !n.visible) continue
@@ -314,6 +359,7 @@ function renderOverlay() {
     ov.appendChild(line)
   }
   if (Guides.marquee) ov.appendChild(box('marquee', rectToScreen(Guides.marquee)))
+  drawPenOverlay(ov)
 }
 
 function drawMeasure(ov, a, b) {

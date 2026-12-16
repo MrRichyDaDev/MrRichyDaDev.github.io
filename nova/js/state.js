@@ -71,7 +71,7 @@ function fontCss(family) {
 }
 
 function makeNode(type, extra) {
-  const names = { frame: 'Frame', rect: 'Rectangle', ellipse: 'Ellipse', text: 'Text', image: 'Image' }
+  const names = { frame: 'Frame', rect: 'Rectangle', ellipse: 'Ellipse', text: 'Text', image: 'Image', vector: 'Vector' }
   const count = Nova.doc ? Object.values(Nova.doc.nodes).filter(n => n.type === type).length + 1 : 1
   const node = {
     id: uid(),
@@ -110,6 +110,10 @@ function makeNode(type, extra) {
   if (type === 'image') {
     node.fill.type = 'none'
     node.image = { ref: '', assetId: '', fit: 'stretch', tint: '#ffffff' }
+  }
+  if (type === 'vector') {
+    node.fill.color = '#d9d9d9'
+    node.vector = { kind: 'path', d: '', vb: [100, 100], sides: 5, ratio: 0.45, rule: 'nonzero' }
   }
   return Object.assign(node, extra || {})
 }

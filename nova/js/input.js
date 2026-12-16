@@ -7,10 +7,20 @@ function viewportPoint(e) {
   return { x: e.clientX - r.left, y: e.clientY - r.top }
 }
 
+const SHAPE_TOOLS = ['rect', 'line', 'arrow', 'ellipse', 'polygon', 'star']
+
 function setTool(t) {
+  if (Pen.active && t !== 'pen') finishPen(false)
+  const prev = Nova.tool
   Nova.tool = t
+  const shapeBtn = document.getElementById('shape-btn')
+  if (shapeBtn && SHAPE_TOOLS.includes(t)) {
+    shapeBtn.dataset.tool = t
+    shapeBtn.innerHTML = TOOL_ICONS[t]
+  }
   document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('active', b.dataset.tool === t))
-  document.getElementById('viewport').dataset.tool = t
+  document.getElementById('viewport').dataset.mode = SHAPE_TOOLS.includes(t) || t === 'pen' ? 'draw' : t
+  if ((prev === 'frame') !== (t === 'frame') && document.getElementById('app').classList.contains('open')) renderPanel(true)
 }
 
 function select(ids) {
@@ -147,7 +157,16 @@ function onPointerDown(e) {
     return
   }
 
-  if (['frame', 'rect', 'ellipse', 'text'].includes(Nova.tool)) {
+  if (Nova.tool === 'pen') {
+    penPointerDown(w, Pen.active ? Pen.active.parent : frameAt(e))
+    drag = { type: 'pen' }
+    return
+  }
+  if (Nova.tool === 'line' || Nova.tool === 'arrow') {
+    drag = { type: 'line', tool: Nova.tool, start: w, parent: frameAt(e), node: null }
+    return
+  }
+  if (['frame', 'rect', 'ellipse', 'text', 'polygon', 'star'].includes(Nova.tool)) {
     const parent = frameAt(e)
     drag = { type: 'create', tool: Nova.tool, start: w, parent, node: null }
     return
@@ -188,6 +207,7 @@ function startMove(w) {
 function onPointerMove(e) {
   const p = viewportPoint(e)
   const w = toWorld(p.x, p.y)
+  if (!drag && Pen.active) return penPointerMove(w)
   if (!drag) {
     const hit = e.target.closest && e.target.closest('#viewport') ? hitTest(e) : null
     const target = hit ? (e.ctrlKey || e.metaKey ? hit : pickTarget(hit)) : null
@@ -200,7 +220,22 @@ function onPointerMove(e) {
   if (drag.type === 'pan') {
     Nova.panX = drag.px + p.x - drag.sx
     Nova.panY = drag.py + p.y - drag.sy
-    renderCanvas()
+    queueRender()
+    return
+  }
+  if (drag.type === 'pen') return penPointerMove(w)
+  if (drag.type === 'line') {
+    let end = w
+    if (e.shiftKey) {
+      const a = Math.round(Math.atan2(w.y - drag.start.y, w.x - drag.start.x) / (Math.PI / 4)) * (Math.PI / 4)
+      const len = Math.hypot(w.x - drag.start.x, w.y - drag.start.y)
+      end = { x: drag.start.x + Math.cos(a) * len, y: drag.start.y + Math.sin(a) * len }
+    }
+    if (!drag.node && Math.hypot(end.x - drag.start.x, end.y - drag.start.y) * Nova.zoom < 4) return
+    if (drag.node) removeNode(drag.node.id)
+    drag.node = createLine(drag.start, end, drag.parent, drag.tool === 'arrow')
+    Nova.sel = [drag.node.id]
+    queueRender(true)
     return
   }
   if (drag.type === 'move') {
@@ -234,8 +269,7 @@ function onPointerMove(e) {
     }
     drag.container = container
     drag.parent = parent
-    renderCanvas()
-    renderPanel()
+    queueRender(true)
     return
   }
   if (drag.type === 'resize') return doResize(w, e)
@@ -252,8 +286,7 @@ function onPointerMove(e) {
       r = ((r % 360) + 540) % 360 - 180
       getNode(it.id).rotation = Math.round(r * 10) / 10
     }
-    renderCanvas()
-    renderPanel()
+    queueRender()
     return
   }
   if (drag.type === 'create') {
@@ -276,7 +309,7 @@ function onPointerMove(e) {
     n.w = rect.w
     n.h = rect.h
     if (n.type === 'text') n.text.autoSize = 'fixed'
-    refresh({ layers: false })
+    queueRender(true)
     return
   }
   if (drag.type === 'marquee') {
@@ -358,7 +391,7 @@ function doResize(w, e) {
       }
     }
   }
-  refresh({ layers: false })
+  queueRender(true)
 }
 
 function onPointerUp(e) {
@@ -370,6 +403,16 @@ function onPointerUp(e) {
   Guides.lines = []
   Guides.marquee = null
   Guides.drop = null
+  if (d.type === 'pen') return penPointerUp()
+  if (d.type === 'line') {
+    if (d.node) {
+      select([d.node.id])
+      setTool('select')
+      commit()
+      refresh()
+    }
+    return
+  }
   if (d.type === 'move' && d.moved) finishMove(d, e)
   if (d.type === 'create') {
     let n = d.node
@@ -420,6 +463,7 @@ function finishMove(d, e) {
 }
 
 function createAt(tool, rect, parentId, dragging) {
+  if (tool === 'polygon' || tool === 'star') return createShapeAt(tool, rect, parentId)
   const n = makeNode(tool)
   const pp = parentId ? absPos(parentId) : { x: 0, y: 0 }
   n.x = rect.x - pp.x
@@ -437,6 +481,7 @@ function createAt(tool, rect, parentId, dragging) {
 }
 
 function onDoubleClick(e) {
+  if (Pen.active) return finishPen(false)
   if (e.target.classList.contains('frame-label')) {
     renameInline(e.target.dataset.id, e.target)
     return

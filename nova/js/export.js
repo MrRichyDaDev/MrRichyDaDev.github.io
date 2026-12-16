@@ -54,9 +54,9 @@ function resolveClass(n) {
   if (tag === 'scroll') return 'ScrollingFrame'
   if (tag === 'input') return 'TextBox'
   if (tag === 'group') return 'CanvasGroup'
-  if (isButton(n)) return n.type === 'image' ? 'ImageButton' : 'TextButton'
+  if (isButton(n)) return n.type === 'image' || n.type === 'vector' ? 'ImageButton' : 'TextButton'
   if (n.type === 'text') return 'TextLabel'
-  if (n.type === 'image') return 'ImageLabel'
+  if (n.type === 'image' || n.type === 'vector') return 'ImageLabel'
   if (n.opacity < 1 && n.children.length) return 'CanvasGroup'
   return 'Frame'
 }
@@ -147,7 +147,7 @@ function buildNode(n, parent, ctx, index) {
   if (group) props.GroupTransparency = round(1 - n.opacity, 3)
   if (n.clip && n.type === 'frame') props.ClipsDescendants = true
 
-  const f = n.fill
+  const f = n.type === 'vector' ? { type: 'none' } : n.fill
   if (f.type === 'none') {
     props.BackgroundTransparency = 1
   } else if (f.type === 'solid') {
@@ -160,9 +160,9 @@ function buildNode(n, parent, ctx, index) {
   }
 
   if (n.type === 'ellipse') extras.push({ c: 'UICorner', n: 'UICorner', p: { CornerRadius: RV.udim(0.5, 0) } })
-  else if (n.radius > 0) extras.push({ c: 'UICorner', n: 'UICorner', p: { CornerRadius: RV.udim(0, n.radius) } })
+  else if (n.radius > 0 && n.type !== 'vector') extras.push({ c: 'UICorner', n: 'UICorner', p: { CornerRadius: RV.udim(0, n.radius) } })
 
-  if (n.stroke.enabled && n.stroke.width > 0) {
+  if (n.stroke.enabled && n.stroke.width > 0 && n.type !== 'vector') {
     extras.push({ c: 'UIStroke', n: 'UIStroke', p: { Color: RV.color(n.stroke.color), Thickness: n.stroke.width, Transparency: round(1 - n.stroke.alpha * op, 3), ApplyStrokeMode: RV.e('ApplyStrokeMode', 'Border') } })
   }
 
@@ -203,7 +203,18 @@ function buildNode(n, parent, ctx, index) {
     props.AutoButtonColor = false
   }
 
-  if (isImage) {
+  if (isImage && n.type === 'vector') {
+    props.ImageTransparency = round(1 - op, 3)
+    props.ScaleType = RV.e('ScaleType', n.vector.kind === 'icon' ? 'Fit' : 'Stretch')
+    if (cls === 'ImageButton') props.AutoButtonColor = false
+    const r = ctx.rasters.get('vec:' + n.id)
+    if (r) {
+      inst.img = r.hash
+      if (!ctx.images.find(i => i.hash === r.hash)) ctx.images.push(r)
+    } else {
+      ctx.warnings.push(`${n.name}: vector could not be prepared`)
+    }
+  } else if (isImage) {
     const img = n.image || {}
     props.ImageTransparency = round(1 - op, 3)
     props.ScaleType = RV.e('ScaleType', { stretch: 'Stretch', fit: 'Fit', crop: 'Crop' }[img.fit || 'stretch'])
@@ -278,7 +289,8 @@ function buildNode(n, parent, ctx, index) {
   n.children.forEach((id, i) => {
     const child = getNode(id)
     const built = buildNode(child, n, ctx, i)
-    if (child.shadow && child.shadow.enabled && child.visible) {
+    if (child.shadow && child.shadow.enabled && child.visible && child.type === 'vector') ctx.warnings.push(`${child.name}: vector shadows are not exported`)
+    else if (child.shadow && child.shadow.enabled && child.visible) {
       if (!hasLayout(n)) {
         inst.k.push(buildShadow(child, built, false))
       } else if (built.p.AutomaticSize) {

@@ -3,12 +3,17 @@ async function boot() {
   Nova.doc = newDoc()
   bindEditor()
   bindHome()
+  bindTooltips()
   setTool('select')
   pollStatus()
   setInterval(pollStatus, 2000)
   loadRobloxFonts()
   await migrateOldAutosave()
   showHome()
+  setTimeout(() => loadIcons().then(() => {
+    if (document.getElementById('home').classList.contains('open')) showHome()
+    else renderCanvas()
+  }), 400)
 }
 
 //--//Editor//--
@@ -53,6 +58,12 @@ function bindEditor() {
     e.preventDefault()
     const p = viewportPoint(e)
     const w = toWorld(p.x, p.y)
+    const icon = e.dataTransfer.getData('application/x-nova-icon')
+    if (icon) {
+      const { set, name } = JSON.parse(icon)
+      IconLib.replace = false
+      return insertIcon(set, name, w)
+    }
     for (const file of e.dataTransfer.files) {
       if (file.type.startsWith('image/')) importImageFile(file, w)
       else if (/\.(nova|json)$/.test(file.name)) importNovaFile(file)
@@ -70,13 +81,8 @@ function bindEditor() {
   document.getElementById('live-toggle').addEventListener('click', () => setLive(!Nova.live))
   document.getElementById('zoom-label').addEventListener('click', () => zoomToFit(true))
   document.getElementById('add-page').addEventListener('click', addPage)
-  document.querySelectorAll('[data-ltab]').forEach(b => b.addEventListener('click', () => {
-    Nova.leftTab = b.dataset.ltab
-    document.querySelectorAll('[data-ltab]').forEach(x => x.classList.toggle('active', x === b))
-    document.getElementById('left').classList.toggle('assets-mode', Nova.leftTab === 'assets')
-    document.getElementById('layers-title').textContent = Nova.leftTab === 'assets' ? 'Local components' : 'Layers'
-    renderLayers()
-  }))
+  document.querySelectorAll('[data-ltab]').forEach(b => b.addEventListener('click', () => showLeftTab(b.dataset.ltab)))
+  document.getElementById('shape-more').addEventListener('click', e => openShapeMenu(e.currentTarget))
   const search = document.getElementById('layer-search')
   search.addEventListener('input', () => {
     Nova.layerFilter = search.value
@@ -94,7 +100,25 @@ function bindEditor() {
   })
 }
 
+function showLeftTab(tab) {
+  Nova.leftTab = tab
+  document.querySelectorAll('[data-ltab]').forEach(x => x.classList.toggle('active', x.dataset.ltab === tab))
+  document.getElementById('left').classList.toggle('assets-mode', tab !== 'layers')
+  document.getElementById('layers-title').textContent = { layers: 'Layers', assets: 'Local components', icons: 'Icon library' }[tab]
+  document.getElementById('layer-search').placeholder = tab === 'icons' ? 'Search icons' : 'Search'
+  renderLayers()
+}
+
 function runAction(a) {
+  if (a === 'icons') showLeftTab('icons')
+  if (a === 'ai') {
+    Nova.panelTab = 'ai'
+    renderPanel(true)
+    setTimeout(() => {
+      const t = document.querySelector('.ai-prompt')
+      if (t) t.focus()
+    }, 50)
+  }
   if (a === 'image') pickImage()
   if (a === 'component') createComponent()
   if (a === 'palette') openPalette()

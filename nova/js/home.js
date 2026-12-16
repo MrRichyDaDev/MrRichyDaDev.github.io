@@ -64,10 +64,15 @@ function docThumb(doc, w, h, art) {
       relayout()
       doc.roots = prevRoots
       const el = buildStatic(root.id)
-      const pad = 0.86
-      const scale = Math.min((w * pad) / root.w, (h * pad) / root.h)
-      el.style.transformOrigin = '0 0'
-      el.style.transform = `translate(${(w - root.w * scale) / 2}px, ${(h - root.h * scale) / 2}px) scale(${scale})`
+      const place = (bw, bh) => {
+        const scale = Math.min((bw * 0.86) / root.w, (bh * 0.86) / root.h)
+        el.style.transformOrigin = '0 0'
+        el.style.transform = `translate(${(bw - root.w * scale) / 2}px, ${(bh - root.h * scale) / 2}px) scale(${scale})`
+      }
+      place(w, h)
+      new ResizeObserver(() => {
+        if (holder.clientWidth && holder.clientHeight) place(holder.clientWidth, holder.clientHeight)
+      }).observe(holder)
       holder.appendChild(el)
     } else {
       holder.innerHTML = '<div class="thumb-empty">Empty file</div>'
@@ -101,6 +106,9 @@ async function showHome() {
   for (const f of files) items.push({ kind: 'file', id: f.id, name: f.name, tags: [f.starred ? 'Starred' : 'Design', `${Object.keys(f.doc.nodes || {}).length} layers`, timeAgo(f.updated).replace('Edited ', '')], doc: normalizeDoc(f.doc), starred: f.starred, art: null })
   for (const t of TEMPLATES) items.push({ kind: 'template', id: t.id, name: t.name, tags: t.tags, doc: templateDocCached(t.id), art: t.art })
   renderWall(items)
+  warmTemplateIcons().then(changed => {
+    if (changed && document.getElementById('home').classList.contains('open')) showHome()
+  })
   renderGrid(document.getElementById('recent'), items.filter(i => i.kind === 'file' && i.name.toLowerCase().includes(query)), true)
   renderGrid(document.getElementById('templates'), items.filter(i => i.kind === 'template' && i.name.toLowerCase().includes(query)), false)
   document.getElementById('recent-empty').hidden = files.length > 0
@@ -270,6 +278,7 @@ async function openFileById(id) {
 }
 
 async function newFileFromTemplate(templateId) {
+  await warmTemplateIcons().catch(() => null)
   const doc = JSON.parse(JSON.stringify(templateDocCached(templateId)))
   const id = uid()
   Nova.fileId = id

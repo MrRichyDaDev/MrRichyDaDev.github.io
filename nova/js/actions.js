@@ -350,6 +350,8 @@ function onKeyDown(e) {
     renderOverlay()
     return
   }
+  if (VEdit.id && (k === 'enter' || k === 'escape')) return e.preventDefault(), exitVectorEdit()
+  if (VEdit.id && (k === 'delete' || k === 'backspace')) return e.preventDefault(), vectorEditDelete()
   if (Pen.active && (k === 'enter' || k === 'escape')) return e.preventDefault(), finishPen(false)
   if (document.getElementById('preview').classList.contains('open')) {
     if (k === 'escape') closePreview()

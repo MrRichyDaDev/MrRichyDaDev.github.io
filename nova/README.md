@@ -24,7 +24,8 @@ You can also run just the bridge with `npm run bridge` and use the editor in a b
 - **Quick actions (Ctrl+K)**, a full shortcut sheet (Ctrl+Shift+?), main menu, undo and redo.
 - **Preview (Ctrl+Alt+Enter):** play your UI with working buttons, hover colors, press shrink and pop or slide animations.
 - **Drawing tools:** pen (P), line (L), arrow (Shift+L), polygon, star, and shape combining (union, subtract, intersect, exclude, flatten with Ctrl+E). Vectors and arrows are sent to Roblox as uploaded images; lines stay native Frames.
-- **Icon library (Shift+I):** 2,100+ icons, with 1,200+ colorful cartoon icons and 900 game icons you can recolor with a cartoon outline. Click or drag them onto the canvas.
+- **Vector point editing:** double-click a pen-drawn path to move anchors and bezier handles. Enter or Escape finishes, double-click an anchor to toggle its handles.
+- **Icon library (Shift+I):** a "Pack" tab with the UI Icon Pack catalog (currency, eggs, gamepasses, menu buttons, items, ranks, emojis, keyboard keys) as real images with folder chips and search, plus 2,100+ vector icons, with 1,200+ colorful cartoon icons and 900 game icons you can recolor with a cartoon outline. Click or drag them onto the canvas.
 - **AI design assistant (the AI button):** describe a screen ("pet shop with 6 pets") and it builds it on the canvas using your local Ollama models (or LM Studio). It can also redesign the selected frame.
 - **Roblox output:** Send to Studio, Live sync, Copy Luau for the command bar (works without the plugin), Roblox JSON.
 
@@ -54,4 +55,4 @@ V move · F frame · R rectangle · O ellipse · T text · I image · H hand · 
 
 ## Credits
 
-Icons: Fluent Emoji by Microsoft (MIT) and game-icons.net by Lorc, Delapouite and contributors (CC BY 3.0). Shape combining uses Paper.js (MIT). See vendor/LICENSES.md.
+Icon pack: https://noobiscool0.github.io/UI-Icon-Pack-Catalog/ is loaded on demand and cached by the bridge (cache/catalog), nothing from it is bundled. Rank and keyboard icons are by RhosGFX (CC0). Icons: Fluent Emoji by Microsoft (MIT) and game-icons.net by Lorc, Delapouite and contributors (CC BY 3.0). Shape combining uses Paper.js (MIT). See vendor/LICENSES.md.

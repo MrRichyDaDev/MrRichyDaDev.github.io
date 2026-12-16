@@ -230,6 +230,9 @@ function finishPen(closed) {
   const n = makeVector('path', { name: 'Vector' })
   n.vector.vb = [Math.round(w * 100) / 100, Math.round(h * 100) / 100]
   n.vector.d = penPathD(P.points, closed, minX, minY)
+  const rel = q => q && { x: q.x - minX, y: q.y - minY }
+  n.vector.points = P.points.map(p => ({ x: p.x - minX, y: p.y - minY, hin: rel(p.hin), hout: rel(p.hout) }))
+  n.vector.closed = !!closed
   n.fill = closed ? { ...n.fill, type: 'solid', color: '#d9d9d9', alpha: 1 } : { ...n.fill, type: 'none' }
   n.stroke = { enabled: true, color: '#000000', alpha: 1, width: 2 }
   if (closed) n.stroke.enabled = false
@@ -264,6 +267,208 @@ function drawPenOverlay(ov) {
   svg.setAttribute('width', r.width)
   svg.setAttribute('height', r.height)
   svg.innerHTML = `<path d="${d}" fill="none" stroke="#0d99ff" stroke-width="1.5"/>${marks}`
+  ov.appendChild(svg)
+}
+
+//--//Edit//--
+const VEdit = { id: null, sel: 0, drag: null }
+
+function vectorEditable(n) {
+  return !!(n && n.type === 'vector' && n.vector.kind === 'path' && Array.isArray(n.vector.points) && n.vector.points.length > 1)
+}
+
+function vecWorld(n, p) {
+  const a = absPos(n.id)
+  const sx = n.w / n.vector.vb[0]
+  const sy = n.h / n.vector.vb[1]
+  const r = ((n.rotation || 0) * Math.PI) / 180
+  const lx = p.x * sx - n.w / 2
+  const ly = p.y * sy - n.h / 2
+  return { x: a.x + n.w / 2 + lx * Math.cos(r) - ly * Math.sin(r), y: a.y + n.h / 2 + lx * Math.sin(r) + ly * Math.cos(r) }
+}
+
+function vecLocal(n, w) {
+  const a = absPos(n.id)
+  const r = ((n.rotation || 0) * Math.PI) / 180
+  const dx = w.x - a.x - n.w / 2
+  const dy = w.y - a.y - n.h / 2
+  return { x: (dx * Math.cos(r) + dy * Math.sin(r) + n.w / 2) / (n.w / n.vector.vb[0]), y: (-dx * Math.sin(r) + dy * Math.cos(r) + n.h / 2) / (n.h / n.vector.vb[1]) }
+}
+
+function startVectorEdit(id) {
+  const n = getNode(id)
+  if (!vectorEditable(n)) return
+  VEdit.id = id
+  VEdit.sel = 0
+  Nova.sel = [id]
+  renderOverlay()
+  renderPanel()
+  renderLayers()
+}
+
+function vecApply(n) {
+  vecRefit(n)
+  queueRender()
+  renderOverlay()
+}
+
+function vecRefit(n) {
+  const pts = n.vector.points
+  const xs = []
+  const ys = []
+  for (const p of pts) {
+    for (const q of [p, p.hin, p.hout]) {
+      if (!q) continue
+      xs.push(q.x)
+      ys.push(q.y)
+    }
+  }
+  const minX = Math.min(...xs)
+  const minY = Math.min(...ys)
+  const w = Math.max(1, Math.max(...xs) - minX)
+  const h = Math.max(1, Math.max(...ys) - minY)
+  const sx = n.w / n.vector.vb[0]
+  const sy = n.h / n.vector.vb[1]
+  const c = vecWorld(n, { x: minX + w / 2, y: minY + h / 2 })
+  for (const p of pts) {
+    p.x -= minX
+    p.y -= minY
+    if (p.hin) p.hin = { x: p.hin.x - minX, y: p.hin.y - minY }
+    if (p.hout) p.hout = { x: p.hout.x - minX, y: p.hout.y - minY }
+  }
+  n.vector.vb = [Math.round(w * 100) / 100, Math.round(h * 100) / 100]
+  n.vector.d = penPathD(pts, n.vector.closed)
+  n.w = Math.max(1, w * sx)
+  n.h = Math.max(1, h * sy)
+  const pp = n.parent ? absPos(n.parent) : { x: 0, y: 0 }
+  n.x = c.x - pp.x - n.w / 2
+  n.y = c.y - pp.y - n.h / 2
+}
+
+function exitVectorEdit() {
+  const n = VEdit.id && getNode(VEdit.id)
+  VEdit.id = null
+  VEdit.drag = null
+  if (!vectorEditable(n)) return renderOverlay()
+  vecRefit(n)
+  n.x = Math.round(n.x)
+  n.y = Math.round(n.y)
+  n.w = Math.max(1, Math.round(n.w))
+  n.h = Math.max(1, Math.round(n.h))
+  commit()
+  refresh()
+}
+
+function vecHits(n) {
+  const out = []
+  n.vector.points.forEach((p, i) => {
+    for (const k of ['hin', 'hout']) if (p[k]) out.push({ kind: k, i, pos: vecWorld(n, p[k]) })
+    out.push({ kind: 'anchor', i, pos: vecWorld(n, p) })
+  })
+  return out
+}
+
+function vectorEditDown(e, w) {
+  const n = getNode(VEdit.id)
+  if (!vectorEditable(n)) {
+    VEdit.id = null
+    return false
+  }
+  let best = null
+  for (const h of vecHits(n)) {
+    const dist = Math.hypot(h.pos.x - w.x, h.pos.y - w.y) * Nova.zoom
+    if (dist <= 9 && (!best || dist < best.dist || (dist === best.dist && h.kind !== 'anchor'))) best = { ...h, dist }
+  }
+  if (best) {
+    VEdit.sel = best.i
+    VEdit.drag = { kind: best.kind, i: best.i }
+    drag = { type: 'vedit' }
+    renderOverlay()
+    return true
+  }
+  const hit = hitTest(e)
+  if (hit === n.id) return true
+  exitVectorEdit()
+  return false
+}
+
+function vectorEditMove(w, e) {
+  const n = getNode(VEdit.id)
+  const d = VEdit.drag
+  if (!n || !d) return
+  const pts = n.vector.points
+  const p = pts[d.i]
+  const l = vecLocal(n, w)
+  if (d.kind === 'anchor') {
+    const dx = l.x - p.x
+    const dy = l.y - p.y
+    p.x = l.x
+    p.y = l.y
+    for (const k of ['hin', 'hout']) if (p[k]) p[k] = { x: p[k].x + dx, y: p[k].y + dy }
+  } else {
+    p[d.kind] = { x: l.x, y: l.y }
+    const other = d.kind === 'hin' ? 'hout' : 'hin'
+    if (!e.altKey && p[other]) p[other] = { x: 2 * p.x - l.x, y: 2 * p.y - l.y }
+  }
+  vecApply(n)
+}
+
+function vectorEditUp() {
+  VEdit.drag = null
+  const n = getNode(VEdit.id)
+  if (n) commit()
+}
+
+function vectorEditDouble(e, w) {
+  const n = getNode(VEdit.id)
+  if (!vectorEditable(n)) return exitVectorEdit()
+  const h = vecHits(n).find(x => x.kind === 'anchor' && Math.hypot(x.pos.x - w.x, x.pos.y - w.y) * Nova.zoom <= 9)
+  if (!h) return exitVectorEdit()
+  const pts = n.vector.points
+  const p = pts[h.i]
+  if (p.hin || p.hout) {
+    p.hin = null
+    p.hout = null
+  } else {
+    const prev = pts[(h.i - 1 + pts.length) % pts.length]
+    const next = pts[(h.i + 1) % pts.length]
+    const vx = (next.x - prev.x) / 6
+    const vy = (next.y - prev.y) / 6
+    p.hin = { x: p.x - vx, y: p.y - vy }
+    p.hout = { x: p.x + vx, y: p.y + vy }
+  }
+  vecApply(n)
+  commit()
+}
+
+function vectorEditDelete() {
+  const n = getNode(VEdit.id)
+  if (!vectorEditable(n) || n.vector.points.length <= 2) return
+  n.vector.points.splice(VEdit.sel, 1)
+  VEdit.sel = Math.max(0, VEdit.sel - 1)
+  vecApply(n)
+  commit()
+}
+
+function drawVectorEditOverlay(ov) {
+  const n = VEdit.id && getNode(VEdit.id)
+  if (!vectorEditable(n)) return
+  const r = document.getElementById('viewport').getBoundingClientRect()
+  const sc = q => {
+    const w = vecWorld(n, q)
+    return toScreen(w.x, w.y)
+  }
+  const pts = n.vector.points.map(p => ({ ...sc(p), hin: p.hin && sc(p.hin), hout: p.hout && sc(p.hout) }))
+  let marks = ''
+  pts.forEach((p, i) => {
+    for (const k of ['hin', 'hout']) if (p[k]) marks += `<line x1="${p.x}" y1="${p.y}" x2="${p[k].x}" y2="${p[k].y}" stroke="#0d99ff"/><circle cx="${p[k].x}" cy="${p[k].y}" r="4" fill="#fff" stroke="#0d99ff"/>`
+    marks += `<rect x="${p.x - 4.5}" y="${p.y - 4.5}" width="9" height="9" fill="${i === VEdit.sel ? '#0d99ff' : '#fff'}" stroke="#0d99ff"/>`
+  })
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('class', 'pen-layer')
+  svg.setAttribute('width', r.width)
+  svg.setAttribute('height', r.height)
+  svg.innerHTML = `<path d="${penPathD(pts, n.vector.closed)}" fill="none" stroke="#0d99ff" stroke-width="1.5"/>${marks}`
   ov.appendChild(svg)
 }
 

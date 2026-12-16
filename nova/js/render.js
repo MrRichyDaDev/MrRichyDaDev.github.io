@@ -360,6 +360,7 @@ function renderOverlay() {
   }
   if (Guides.marquee) ov.appendChild(box('marquee', rectToScreen(Guides.marquee)))
   drawPenOverlay(ov)
+  drawVectorEditOverlay(ov)
 }
 
 function drawMeasure(ov, a, b) {

@@ -6,6 +6,8 @@ const os = require('os')
 
 const PORT = 34872
 const ROOT = path.join(__dirname, '..')
+const CATALOG_BASE = 'https://noobiscool0.github.io/UI-Icon-Pack-Catalog/'
+const CACHE_DIR = path.join(ROOT, 'cache', 'catalog')
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.otf': 'font/otf', '.ttf': 'font/ttf', '.lua': 'text/plain' }
 
 //--//State//--
@@ -60,6 +62,31 @@ function scanFonts() {
     }
   } catch (err) {}
   return fontCache
+}
+
+//--//Catalog//--
+async function serveCatalog(res, rel) {
+  if (!/\.png$/i.test(rel) || rel.includes('\0')) return send(res, 404, { error: 'not found' })
+  const roots = []
+  if (process.env.NOVA_CATALOG_DIR) roots.push(path.resolve(process.env.NOVA_CATALOG_DIR))
+  roots.push(CACHE_DIR)
+  for (const root of roots) {
+    const file = path.resolve(root, rel)
+    if (!file.startsWith(root + path.sep)) return send(res, 400, { error: 'bad path' })
+    if (fs.existsSync(file) && fs.statSync(file).isFile()) return send(res, 200, fs.readFileSync(file), 'image/png')
+  }
+  const target = path.resolve(CACHE_DIR, rel)
+  if (!target.startsWith(CACHE_DIR + path.sep)) return send(res, 400, { error: 'bad path' })
+  try {
+    const r = await fetch(CATALOG_BASE + rel.split('/').map(encodeURIComponent).join('/'))
+    if (!r.ok) return send(res, 404, { error: 'not found' })
+    const buf = Buffer.from(await r.arrayBuffer())
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    fs.writeFileSync(target, buf)
+    return send(res, 200, buf, 'image/png')
+  } catch (err) {
+    return send(res, 502, { error: 'catalog not reachable' })
+  }
 }
 
 function aiBase(provider, endpoint) {
@@ -189,6 +216,8 @@ async function handle(req, res) {
       clearTimeout(timer)
     }
   }
+
+  if (url.pathname.startsWith('/catalog/')) return serveCatalog(res, decodeURIComponent(url.pathname.slice(9)))
 
   if (url.pathname === '/fonts') {
     const f = scanFonts()

@@ -471,6 +471,7 @@ details.more .row { margin-top: 8px; }
 .icon-count { color: var(--dim); font-size: 11px; }
 .icon-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
 .icon-cell { aspect-ratio: 1; border-radius: 8px; background: center/70% no-repeat; transition: background-color .15s, transform .2s var(--spring); }
+.icon-grid.pack .icon-cell { background-size: 78%; }
 .icon-cell:hover { background-color: var(--panel-3); transform: scale(1.08); }
 .icon-cell:active { transform: scale(.95); }
 .icon-credit { margin-top: 4px; }

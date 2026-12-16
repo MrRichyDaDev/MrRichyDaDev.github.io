@@ -43,6 +43,49 @@ function vbox(parent, props) {
   return T('frame', parent, { fill: 'none', clip: false, ...props, layout: { mode: 'vertical', hugW: true, hugH: true, ...(props.layout || {}) } })
 }
 
+//--//Icons//--
+const PK = {
+  coin: '01 Currency/Coins/Coin_Bold.png',
+  gem: '01 Currency/Gems/Gem_Blue_Bold.png',
+  shop: '05 Menu Buttons/Shop/ShopBasket_Glossy.png',
+  paw: '05 Menu Buttons/Pets/PetPaw_Glossy.png',
+  settings: '05 Menu Buttons/Settings/Settings_Glossy.png',
+  gift: '05 Menu Buttons/Gifts/Gift_Glossy.png',
+  crown: '05 Menu Buttons/VIP & Leaderboard/Crown_Glossy.png',
+  sword: '07 Items/Weapons/Sword_Flat_Regular.png',
+  shield: '07 Items/Shields/Shield_Glossy.png',
+  energy: '04 Luck & Boosts/Boosts/Energy_Glossy.png',
+  clover: '04 Luck & Boosts/Clovers/Clover_Bold.png',
+  music: '05 Menu Buttons/Audio/Music_Glossy.png',
+  sound: '05 Menu Buttons/Audio/Sound_Glossy.png',
+}
+const TemplateIcons = { done: false, running: null }
+
+function packIcon(parent, key, size, fallback, fallbackSize) {
+  const info = IconLib.packInfo[PK[key]]
+  if (!info) return label(parent, fallback, fallbackSize || Math.round(size * 0.7), { name: 'Icon' })
+  Nova.doc.assets[info.ref] = info.src
+  const n = makePackNode(PK[key], size)
+  n.name = 'Icon'
+  addNode(n, parent.id)
+  return n
+}
+
+function warmTemplateIcons() {
+  if (TemplateIcons.done) return Promise.resolve(false)
+  if (!TemplateIcons.running) {
+    const before = Object.keys(IconLib.packInfo).length
+    TemplateIcons.running = loadIcons().then(() => Promise.all(Object.values(PK).map(p => fetchPackIcon(p).catch(() => null)))).then(all => {
+      TemplateIcons.running = null
+      TemplateIcons.done = all.every(Boolean)
+      if (Object.keys(IconLib.packInfo).length === before) return false
+      for (const k of Object.keys(templateDocs)) delete templateDocs[k]
+      return true
+    })
+  }
+  return TemplateIcons.running
+}
+
 //--//Templates//--
 const TEMPLATES = [
   {
@@ -53,7 +96,7 @@ const TEMPLATES = [
     build() {
       const screen = T('frame', null, { name: 'Shop Screen', w: 1280, h: 720, fill: 'none', rb: { rootMode: 'screen' } })
       const open = T('frame', screen, { name: 'Open Shop [button]', x: 32, y: 616, w: 168, h: 72, radius: 20, fill: ['#ffd23f', '#ff9a00'], stroke: ['#7a3d00', 3], rb: { cy: 'bottom', press: true }, layout: { mode: 'horizontal', alignMain: 'center', alignCross: 'center', gap: 8 } })
-      label(open, '🛒', 28, { name: 'Icon' })
+      packIcon(open, 'shop', 44, '🛒', 28)
       label(open, 'SHOP', 28, { name: 'Label', text: { stroke: true, strokeColor: '#7a3d00', strokeWidth: 2 } })
       const panel = T('frame', screen, { name: 'Shop Panel', x: 290, y: 80, w: 700, h: 560, radius: 28, fill: ['#2a2350', '#171230'], stroke: ['#0b0820', 4], rb: { cx: 'center', cy: 'center', startHidden: true }, shadow: { y: 12, blur: 40, alpha: 0.5 } })
       const head = T('frame', panel, { name: 'Header', x: 0, y: 0, w: 700, h: 88, fill: 'none', rb: { cx: 'stretch' } })
@@ -67,13 +110,17 @@ const TEMPLATES = [
         label(tab, t, 18, { text: { color: i === 0 ? '#1b1640' : '#c9c3ff' } })
       })
       const grid = T('frame', panel, { name: 'Items [scroll]', x: 32, y: 152, w: 636, h: 376, radius: 20, fill: '#120e28', layout: { mode: 'grid', gap: 14, padT: 14, padR: 14, padB: 14, padL: 14 } })
-      const items = [['🗡️', 'Blade', '#4fd1c5', 250], ['🛡️', 'Shield', '#f6ad55', 400], ['🐉', 'Dragon', '#b794f4', 1200], ['⚡', 'Speed', '#68d391', 150], ['💎', 'Gems', '#63b3ed', 99], ['🍀', 'Luck', '#fc8181', 300]]
-      items.forEach(([icon, nm, c, price]) => {
+      const items = [['🗡️', 'Blade', '#4fd1c5', 250, 'sword'], ['🛡️', 'Shield', '#f6ad55', 400, 'shield'], ['🐉', 'Dragon', '#b794f4', 1200], ['⚡', 'Speed', '#68d391', 150, 'energy'], ['💎', 'Gems', '#63b3ed', 99, 'gem'], ['🍀', 'Luck', '#fc8181', 300, 'clover']]
+      items.forEach(([icon, nm, c, price, key]) => {
         const card = T('frame', grid, { name: nm, w: 192, h: 166, radius: 18, fill: [c, '#241d4a'], layout: { mode: 'vertical', alignMain: 'center', alignCross: 'center', gap: 6, padB: 12, padT: 10 } })
-        label(card, icon, 44, { name: 'Icon' })
+        if (key) packIcon(card, key, 64, icon, 44)
+        else label(card, icon, 44, { name: 'Icon' })
         label(card, nm, 20)
         const buy = T('frame', card, { name: 'Buy [button]', w: 132, h: 36, radius: 12, fill: '#22c55e', stroke: ['#0f5a2a', 2], rb: { hover: true, hoverColor: '#3ee07a', press: true }, layout: { mode: 'horizontal', alignMain: 'center', alignCross: 'center', gap: 4 } })
-        label(buy, `🪙 ${price}`, 18, { name: 'Price' })
+        if (IconLib.packInfo[PK.coin]) {
+          packIcon(buy, 'coin', 22)
+          label(buy, String(price), 18, { name: 'Price' })
+        } else label(buy, `🪙 ${price}`, 18, { name: 'Price' })
       })
       open.rb.action = 'toggle'
       open.rb.target = panel.id
@@ -89,17 +136,20 @@ const TEMPLATES = [
     build() {
       const screen = T('frame', null, { name: 'HUD', w: 1280, h: 720, fill: 'none', rb: { rootMode: 'screen' } })
       const top = hbox(screen, { name: 'Currencies', x: 24, y: 24, layout: { gap: 12 } })
-      for (const [icon, value, c] of [['🪙', '12,450', '#ffcc33'], ['💎', '320', '#5ee7ff']]) {
+      for (const [icon, value, c, key] of [['🪙', '12,450', '#ffcc33', 'coin'], ['💎', '320', '#5ee7ff', 'gem']]) {
         const pill = T('frame', top, { name: 'Currency', w: 180, h: 52, radius: 26, fill: '#05070f', stroke: ['#ffffff', 2, 0.15], layout: { mode: 'horizontal', alignCross: 'center', gap: 10, padL: 8, padR: 18, hugW: true } })
         pill.fill.alpha = 0.55
-        const coin = T('frame', pill, { name: 'Icon', w: 38, h: 38, radius: 19, fill: [c, '#ffffff', 135], layout: { mode: 'horizontal', alignMain: 'center', alignCross: 'center' } })
-        label(coin, icon, 20)
+        if (IconLib.packInfo[PK[key]]) packIcon(pill, key, 40)
+        else {
+          const coin = T('frame', pill, { name: 'Icon', w: 38, h: 38, radius: 19, fill: [c, '#ffffff', 135], layout: { mode: 'horizontal', alignMain: 'center', alignCross: 'center' } })
+          label(coin, icon, 20)
+        }
         label(pill, value, 24, { name: 'Amount' })
       }
       const side = vbox(screen, { name: 'Menu', x: 1184, y: 252, rb: { cx: 'right', cy: 'center' }, layout: { gap: 12 } })
-      for (const [icon, nm, a, b] of [['🛒', 'Shop', '#ffb02e', '#ff6a00'], ['🐾', 'Pets', '#7cf29c', '#14a44d'], ['⚙️', 'Settings', '#9aa5ff', '#4b4fd8']]) {
+      for (const [icon, nm, a, b, key] of [['🛒', 'Shop', '#ffb02e', '#ff6a00', 'shop'], ['🐾', 'Pets', '#7cf29c', '#14a44d', 'paw'], ['⚙️', 'Settings', '#9aa5ff', '#4b4fd8', 'settings']]) {
         const btn = T('frame', side, { name: `${nm} [button]`, w: 72, h: 72, radius: 20, fill: [a, b], stroke: ['#000000', 3, 0.35], rb: { press: true }, layout: { mode: 'vertical', alignMain: 'center', alignCross: 'center', gap: 0 } })
-        label(btn, icon, 28, { name: 'Icon' })
+        packIcon(btn, key, 36, icon, 28)
         label(btn, nm, 13, { name: 'Label' })
       }
       const bars = vbox(screen, { name: 'Bars', x: 430, y: 610, rb: { cx: 'center', cy: 'bottom' }, layout: { gap: 8, alignCross: 'center' } })
@@ -131,7 +181,7 @@ const TEMPLATES = [
         const today = i === 2
         const tile = T('frame', grid, { name: `Day ${i + 1}`, w: 160, h: 130, radius: 20, fill: today ? ['#ffe259', '#ffa751'] : claimed ? '#2b174f' : ['#4b2a8a', '#2e1760'], stroke: today ? ['#ffffff', 3] : ['#000000', 2, 0.3], layout: { mode: 'vertical', alignMain: 'center', alignCross: 'center', gap: 4 } })
         label(tile, `Day ${i + 1}`, 16, { text: { color: today ? '#5a2a00' : '#c9b6ff' } })
-        label(tile, p.split(' ')[0], 40, { name: 'Icon' })
+        packIcon(tile, { '🪙': 'coin', '💎': 'gem', '🎁': 'gift', '👑': 'crown' }[p.split(' ')[0]], 48, p.split(' ')[0], 40)
         label(tile, claimed ? '✓ Claimed' : p.split(' ')[1], 16, { name: 'Amount', text: { color: today ? '#5a2a00' : '#ffffff' } })
         if (claimed) tile.opacity = 0.6
       })
@@ -151,11 +201,12 @@ const TEMPLATES = [
       const x = T('frame', head, { name: 'Close [button]', w: 40, h: 40, radius: 20, fill: '#ffffff', rb: { press: true }, layout: { mode: 'horizontal', alignMain: 'center', alignCross: 'center' } })
       x.fill.alpha = 0.08
       label(x, '✕', 18, { text: { font: 'GothamSSm' } })
-      const rows = [['🎵', 'Music', true], ['🔊', 'Sound effects', true], ['🌓', 'Shadows', false], ['🚀', 'Performance mode', false]]
-      for (const [icon, nm, on] of rows) {
+      const rows = [['🎵', 'Music', true, 'music'], ['🔊', 'Sound effects', true, 'sound'], ['🌓', 'Shadows', false], ['🚀', 'Performance mode', false]]
+      for (const [icon, nm, on, key] of rows) {
         const row = T('frame', panel, { name: nm, w: 504, h: 64, radius: 18, fill: '#1a2029', fillW: true, layout: { mode: 'horizontal', alignMain: 'between', alignCross: 'center', padL: 18, padR: 14 } })
         const left = hbox(row, { name: 'Label', layout: { gap: 12 } })
-        label(left, icon, 22)
+        if (key) packIcon(left, key, 30, icon, 22)
+        else label(left, icon, 22)
         label(left, nm, 20, { text: { font: 'GothamSSm', weight: 500 } })
         const sw = T('frame', row, { name: 'Toggle [button]', w: 60, h: 34, radius: 17, fill: on ? '#22c55e' : '#3a4250', rb: { press: true }, layout: { mode: 'horizontal', alignMain: on ? 'end' : 'start', alignCross: 'center', padL: 4, padR: 4 } })
         T('ellipse', sw, { name: 'Knob', w: 26, h: 26, fill: '#ffffff', shadow: { y: 2, blur: 4, alpha: 0.3 } })

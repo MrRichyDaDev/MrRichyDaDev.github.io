@@ -10,6 +10,7 @@ function viewportPoint(e) {
 const SHAPE_TOOLS = ['rect', 'line', 'arrow', 'ellipse', 'polygon', 'star']
 
 function setTool(t) {
+  if (VEdit.id) exitVectorEdit()
   if (Pen.active && t !== 'pen') finishPen(false)
   const prev = Nova.tool
   Nova.tool = t
@@ -24,6 +25,7 @@ function setTool(t) {
 }
 
 function select(ids) {
+  if (VEdit.id && ids[0] !== VEdit.id) exitVectorEdit()
   Nova.sel = ids.filter(id => getNode(id))
   renderOverlay()
   renderPanel()
@@ -142,6 +144,7 @@ function onPointerDown(e) {
     return
   }
   if (e.button !== 0) return
+  if (VEdit.id && vectorEditDown(e, w)) return
 
   const handle = e.target.dataset && e.target.dataset.handle
   if (handle && Nova.sel.length) {
@@ -224,6 +227,7 @@ function onPointerMove(e) {
     return
   }
   if (drag.type === 'pen') return penPointerMove(w)
+  if (drag.type === 'vedit') return vectorEditMove(w, e)
   if (drag.type === 'line') {
     let end = w
     if (e.shiftKey) {
@@ -404,6 +408,7 @@ function onPointerUp(e) {
   Guides.marquee = null
   Guides.drop = null
   if (d.type === 'pen') return penPointerUp()
+  if (d.type === 'vedit') return vectorEditUp()
   if (d.type === 'line') {
     if (d.node) {
       select([d.node.id])
@@ -482,6 +487,10 @@ function createAt(tool, rect, parentId, dragging) {
 
 function onDoubleClick(e) {
   if (Pen.active) return finishPen(false)
+  if (VEdit.id) {
+    const p = viewportPoint(e)
+    return vectorEditDouble(e, toWorld(p.x, p.y))
+  }
   if (e.target.classList.contains('frame-label')) {
     renameInline(e.target.dataset.id, e.target)
     return
@@ -490,6 +499,7 @@ function onDoubleClick(e) {
   if (!hit) return
   const sel = Nova.sel[0]
   const hn = getNode(hit)
+  if (vectorEditable(hn)) return startVectorEdit(hit)
   if (hn.type === 'text' && (sel === hit || pickTarget(hit) === hit || (sel && getNode(sel).id === hn.parent))) {
     select([hit])
     startTextEdit(hit, false)

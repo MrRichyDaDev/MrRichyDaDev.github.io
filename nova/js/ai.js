@@ -22,7 +22,7 @@ NODE is one of:
 {"type":"button","text":"PLAY","icon":"optional icon name","w":200,"h":56,"fill":"#22c55e","color":"#ffffff","size":24}
 {"type":"icon","icon":"coin","size":48}
 {"type":"bar","w":300,"h":20,"value":0.6,"fill":"#22c55e","track":"#00000066"}
-Icon names are plain words like coin, gem-stone, crown, trophy, star, heart, red-heart, gift, money-bag, key, locked, shopping-cart, gear, crossed-swords, shield, potion, dog-face, cat-face, rocket, fire, high-voltage, 1st-place-medal, sparkles, egg, package.
+Icon names are plain words. Best supported: coin, cash, gem, diamond, egg, luck, clover, dice, vip, crown, trophy, shop, settings, close, check, plus, minus, gift, music, sound, pets, paw, calendar, ticket, quest, target, book, stats, trade, rebirth, backpack, rocket, energy, shield, sword, heart, star, key, 2x speed, 3x wins. Other plain words like fire, potion, dog-face or locked also work.
 Rules: bright cartoon game style, rounded corners, thick dark strokes on buttons, readable white text, use layouts instead of x/y where possible, 8 to 40 nodes total, sizes in pixels for a 1280x720 screen.`
 
 //--//Bridge//--
@@ -67,6 +67,7 @@ async function aiGenerate(prompt, editId) {
   try {
     const data = await aiFetch('/ai/chat', { provider: AI.provider, endpoint: AI.endpoint, model: AI.model, messages })
     const spec = extractJson(data.content)
+    await prefetchIcons(specIcons(spec))
     const root = buildFromSpec(spec, editId)
     AI.history.unshift(prompt)
     AI.history = [...new Set(AI.history)].slice(0, 8)
@@ -104,6 +105,13 @@ function specLayout(s) {
   const mode = ['vertical', 'horizontal', 'grid'].includes(s.layout) ? s.layout : 'none'
   const pad = num(s.padding, mode === 'none' ? 0 : 16)
   return { mode, gap: num(s.gap, 12), padT: pad, padB: pad, padL: pad, padR: pad, alignMain: ['start', 'center', 'end', 'between'].includes(s.align) ? s.align : 'start', alignCross: ['start', 'center', 'end'].includes(s.cross) ? s.cross : 'center' }
+}
+
+function specIcons(s, out = []) {
+  if (!s || typeof s !== 'object') return out
+  if (typeof s.icon === 'string') out.push(s.icon)
+  if (Array.isArray(s.children)) for (const c of s.children.slice(0, 60)) specIcons(c, out)
+  return out
 }
 
 function specNode(s, parent) {
@@ -186,9 +194,9 @@ function buildFromSpec(spec, replaceId) {
 }
 
 function nodeToSpec(n) {
-  const out = { name: n.name, type: n.type === 'text' ? 'text' : n.type === 'vector' && n.vector.kind === 'icon' ? 'icon' : 'frame', w: Math.round(n.w), h: Math.round(n.h) }
+  const out = { name: n.name, type: n.type === 'text' ? 'text' : (n.type === 'vector' && n.vector.kind === 'icon') || (n.type === 'image' && n.image.pack) ? 'icon' : 'frame', w: Math.round(n.w), h: Math.round(n.h) }
   if (n.type === 'text') Object.assign(out, { text: n.text.content, size: n.text.size, color: n.text.color, font: n.text.font })
-  else if (out.type === 'icon') Object.assign(out, { icon: n.vector.icon, size: n.w })
+  else if (out.type === 'icon') Object.assign(out, { icon: n.type === 'image' ? packTitle(n.image.pack) : n.vector.icon, size: n.w })
   else {
     if (n.fill.type === 'solid') out.fill = n.fill.color
     if (n.fill.type === 'gradient') out.fill = [n.fill.stops[0].color, n.fill.stops[n.fill.stops.length - 1].color]

@@ -7,15 +7,16 @@ async function pollStatus() {
   } catch (err) {
     Nova.studio = { bridge: false, plugin: false }
   }
-  const dot = document.getElementById('studio-dot')
-  const label = document.getElementById('studio-label')
-  dot.className = 'dot ' + (Nova.studio.plugin ? 'on' : Nova.studio.bridge ? 'half' : 'off')
-  label.textContent = Nova.studio.plugin ? 'Studio connected' : Nova.studio.bridge ? 'Waiting for Studio' : 'Bridge offline'
-  document.getElementById('studio-status').title = Nova.studio.plugin
+  const state = Nova.studio.plugin ? 'on' : Nova.studio.bridge ? 'half' : 'off'
+  const text = Nova.studio.plugin ? 'Studio connected' : Nova.studio.bridge ? 'Waiting for Studio' : 'Bridge offline'
+  document.querySelectorAll('.studio-dot').forEach(d => (d.className = 'studio-dot ' + state))
+  document.querySelectorAll('.studio-label').forEach(l => (l.textContent = text))
+  const tip = Nova.studio.plugin
     ? 'The Nova plugin in Roblox Studio is listening.'
     : Nova.studio.bridge
       ? 'Open Roblox Studio and turn on the Nova plugin (Plugins tab → Nova → Connect).'
       : 'Start the Nova desktop app (or run "npm run bridge") so designs can reach Studio.'
+  document.querySelectorAll('.studio-status').forEach(el => (el.title = tip))
 }
 
 async function loadRobloxFonts() {
@@ -35,7 +36,7 @@ async function loadRobloxFonts() {
     Nova.rbxFonts = true
     Nova.fonts = data.families.map(f => f.name).sort()
     await document.fonts.ready
-    refresh()
+    if (document.getElementById('app').classList.contains('open')) refresh()
   } catch (err) {}
 }
 
@@ -106,7 +107,7 @@ function scheduleLiveSync() {
 
 function setLive(on) {
   Nova.live = on
-  document.getElementById('live-toggle').classList.toggle('active', on)
+  document.querySelectorAll('.live-toggle').forEach(b => b.classList.toggle('active', on))
   if (on) {
     toast('Live sync on: every change goes straight to Studio')
     scheduleLiveSync()

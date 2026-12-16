@@ -1,21 +1,17 @@
 //--//Config//--
 const BRIDGE_URL = 'http://127.0.0.1:34872'
 
-const DEFAULT_FONTS = ['BuilderSans', 'GothamSSm', 'SourceSansPro', 'Montserrat', 'FredokaOne', 'LuckiestGuy', 'Bangers', 'Arimo', 'Roboto', 'RobotoMono', 'Ubuntu', 'Oswald', 'Nunito', 'PressStart2P', 'TitilliumWeb', 'PermanentMarker', 'Merriweather', 'Inconsolata', 'Kalam', 'SpecialElite', 'Michroma']
+const ROBLOX_FONTS = ['BuilderSans', 'BuilderExtended', 'BuilderMono', 'GothamSSm', 'SourceSansPro', 'Montserrat', 'FredokaOne', 'LuckiestGuy', 'Bangers', 'Arimo', 'Roboto', 'RobotoCondensed', 'RobotoMono', 'Ubuntu', 'Oswald', 'Nunito', 'PressStart2P', 'TitilliumWeb', 'PermanentMarker', 'Merriweather', 'Inconsolata', 'Kalam', 'SpecialElite', 'Michroma', 'Amaranth', 'AmaticSC', 'Creepster', 'DenkOne', 'Fondamento', 'GrenzeGotisch', 'IndieFlower', 'JosefinSans', 'Jura', 'PatrickHand', 'Sarpanch', 'ComicNeueAngular', 'AccanthisADFStd', 'Guru', 'HighwayGothic', 'Zekton']
 
-const FONT_FALLBACKS = {
-  BuilderSans: '"Builder Sans", "Inter", "Segoe UI", sans-serif',
-  GothamSSm: '"Gotham SSm", "Gotham", "Montserrat", "Segoe UI", sans-serif',
-  SourceSansPro: '"Source Sans Pro", "Source Sans 3", "Segoe UI", sans-serif',
-  FredokaOne: '"Fredoka One", "Fredoka", "Arial Rounded MT Bold", sans-serif',
-  LuckiestGuy: '"Luckiest Guy", Impact, sans-serif',
-  Bangers: 'Bangers, Impact, sans-serif',
-  RobotoMono: '"Roboto Mono", Consolas, monospace',
-  Inconsolata: 'Inconsolata, Consolas, monospace',
-  PressStart2P: '"Press Start 2P", Consolas, monospace',
-  Merriweather: 'Merriweather, Georgia, serif',
-  PermanentMarker: '"Permanent Marker", "Comic Sans MS", cursive',
-  Kalam: 'Kalam, "Comic Sans MS", cursive',
+const WEB_FONTS = {
+  BuilderSans: 'Inter', BuilderExtended: 'Inter', BuilderMono: 'JetBrains Mono', GothamSSm: 'Montserrat', SourceSansPro: 'Source Sans 3',
+  Montserrat: 'Montserrat', FredokaOne: 'Fredoka', LuckiestGuy: 'Luckiest Guy', Bangers: 'Bangers', Arimo: 'Arimo', Roboto: 'Roboto',
+  RobotoCondensed: 'Roboto Condensed', RobotoMono: 'Roboto Mono', Ubuntu: 'Ubuntu', Oswald: 'Oswald', Nunito: 'Nunito',
+  PressStart2P: 'Press Start 2P', TitilliumWeb: 'Titillium Web', PermanentMarker: 'Permanent Marker', Merriweather: 'Merriweather',
+  Inconsolata: 'Inconsolata', Kalam: 'Kalam', SpecialElite: 'Special Elite', Michroma: 'Michroma', Amaranth: 'Amaranth',
+  AmaticSC: 'Amatic SC', Creepster: 'Creepster', DenkOne: 'Denk One', Fondamento: 'Fondamento', GrenzeGotisch: 'Grenze Gotisch',
+  IndieFlower: 'Indie Flower', JosefinSans: 'Josefin Sans', Jura: 'Jura', PatrickHand: 'Patrick Hand', Sarpanch: 'Sarpanch',
+  ComicNeueAngular: 'Comic Neue', AccanthisADFStd: 'Cormorant Garamond', Guru: 'Teko', HighwayGothic: 'Overpass', Zekton: 'Orbitron',
 }
 
 const WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900]
@@ -24,6 +20,7 @@ const WEIGHT_NAMES = { 100: 'Thin', 200: 'ExtraLight', 300: 'Light', 400: 'Regul
 //--//State//--
 const Nova = {
   doc: null,
+  fileId: null,
   sel: [],
   tool: 'select',
   zoom: 1,
@@ -35,13 +32,18 @@ const Nova = {
   clipboard: null,
   editingText: null,
   hover: null,
+  altDown: false,
+  rulers: true,
   collapsed: new Set(),
-  fonts: DEFAULT_FONTS.slice(),
+  fonts: ROBLOX_FONTS.slice().sort(),
   rbxFonts: false,
   studio: { bridge: false, plugin: false },
   live: false,
   liveRoots: new Set(),
   els: new Map(),
+  panelTab: 'design',
+  leftTab: 'layers',
+  layerFilter: '',
 }
 
 function uid() {
@@ -49,24 +51,28 @@ function uid() {
 }
 
 function newDoc() {
+  const page = { id: uid(), name: 'Page 1', roots: [] }
   return {
-    version: 1,
+    version: 2,
     name: 'Untitled',
     nodes: {},
-    roots: [],
+    pages: [page],
+    pageId: page.id,
+    roots: page.roots,
     assets: {},
-    settings: { sizing: 'constraints', refW: 1920, refH: 1080, bg: '#1b1b1f' },
+    settings: { sizing: 'constraints', refW: 1920, refH: 1080, bg: '#0c0c0e' },
   }
 }
 
 function fontCss(family) {
-  const fallback = FONT_FALLBACKS[family] || `"${family}", "Segoe UI", sans-serif`
-  return Nova.rbxFonts ? `"rbx-${family}", ${fallback}` : fallback
+  const web = WEB_FONTS[family] ? `"${WEB_FONTS[family]}", ` : ''
+  const local = Nova.rbxFonts ? `"rbx-${family}", ` : ''
+  return `${local}${web}"Inter", "Segoe UI", sans-serif`
 }
 
 function makeNode(type, extra) {
   const names = { frame: 'Frame', rect: 'Rectangle', ellipse: 'Ellipse', text: 'Text', image: 'Image' }
-  const count = Object.values(Nova.doc.nodes).filter(n => n.type === type).length + 1
+  const count = Nova.doc ? Object.values(Nova.doc.nodes).filter(n => n.type === type).length + 1 : 1
   const node = {
     id: uid(),
     type,
@@ -83,24 +89,45 @@ function makeNode(type, extra) {
     opacity: 1,
     fill: { type: 'solid', color: '#ffffff', alpha: 1, angle: 90, stops: [{ pos: 0, color: '#ffffff', alpha: 1 }, { pos: 1, color: '#000000', alpha: 1 }] },
     stroke: { enabled: false, color: '#000000', alpha: 1, width: 1 },
+    shadow: { enabled: false, color: '#000000', alpha: 0.35, x: 0, y: 6, blur: 16, spread: 0 },
     radius: 0,
     clip: false,
     layout: { mode: 'none', gap: 10, padT: 0, padR: 0, padB: 0, padL: 0, alignMain: 'start', alignCross: 'start', wrap: false, hugW: false, hugH: false },
     fillW: false,
     fillH: false,
+    component: false,
+    instanceOf: null,
+    master: null,
+    ov: {},
     rb: { cls: 'auto', cx: 'left', cy: 'top', action: 'none', target: '', anim: 'pop', hover: false, hoverColor: '#e0e0e0', press: false, placeholder: '', scrollDir: 'Y', rootMode: 'auto', autoScale: true, startHidden: false },
   }
   if (type === 'frame') node.clip = true
   if (type === 'rect' || type === 'ellipse') node.fill.color = '#d9d9d9'
   if (type === 'text') {
     node.fill.type = 'none'
-    node.text = { content: 'Text', font: 'BuilderSans', weight: 400, italic: false, size: 24, color: '#000000', alpha: 1, alignX: 'left', alignY: 'center', autoSize: 'width', lineHeight: 1, scaled: false, stroke: false, strokeColor: '#000000', strokeWidth: 2 }
+    node.text = { content: 'Text', font: 'BuilderSans', weight: 400, italic: false, size: 24, color: '#000000', alpha: 1, alignX: 'left', alignY: 'center', autoSize: 'width', lineHeight: 1, scaled: false, stroke: false, strokeColor: '#000000', strokeWidth: 2, case: 'none', truncate: false, rich: false }
   }
   if (type === 'image') {
     node.fill.type = 'none'
     node.image = { ref: '', assetId: '', fit: 'stretch', tint: '#ffffff' }
   }
   return Object.assign(node, extra || {})
+}
+
+//--//Pages//--
+function currentPage() {
+  return Nova.doc.pages.find(p => p.id === Nova.doc.pageId) || Nova.doc.pages[0]
+}
+
+function linkPage(doc = Nova.doc) {
+  const page = doc.pages.find(p => p.id === doc.pageId) || doc.pages[0]
+  doc.pageId = page.id
+  doc.roots = page.roots
+}
+
+function pageOf(id) {
+  const root = rootOf(id)
+  return Nova.doc.pages.find(p => p.roots.includes(root))
 }
 
 //--//Tree//--
@@ -110,7 +137,9 @@ function getNode(id) {
 
 function siblingsOf(id) {
   const n = getNode(id)
-  return n.parent ? getNode(n.parent).children : Nova.doc.roots
+  if (n.parent) return getNode(n.parent).children
+  const page = Nova.doc.pages.find(p => p.roots.includes(id))
+  return page ? page.roots : Nova.doc.roots
 }
 
 function rootOf(id) {
@@ -165,11 +194,15 @@ function absRect(id) {
 }
 
 function canHaveChildren(n) {
-  return n && n.type === 'frame'
+  return n && n.type === 'frame' && !n.instanceOf && !n.master
 }
 
 function hasLayout(n) {
   return n && n.type === 'frame' && n.layout.mode !== 'none'
+}
+
+function isInstancePart(n) {
+  return !!(n && (n.instanceOf || n.master))
 }
 
 function detach(id) {
@@ -237,7 +270,7 @@ function remapTargets(nodes, map) {
 
 //--//History//--
 function snapshot() {
-  const { assets, ...rest } = Nova.doc
+  const { assets, roots, ...rest } = Nova.doc
   return JSON.stringify(rest)
 }
 
@@ -248,6 +281,11 @@ function resetHistory() {
 }
 
 function commit() {
+  if (Object.values(Nova.doc.nodes).some(n => n.instanceOf)) {
+    trackOverrides()
+    syncAllInstances()
+    relayout()
+  }
   const s = snapshot()
   if (s === Nova.lastSnap) return false
   Nova.history.push(Nova.lastSnap)
@@ -263,9 +301,11 @@ function restore(snap) {
   const assets = Nova.doc.assets
   Nova.doc = JSON.parse(snap)
   Nova.doc.assets = assets
+  linkPage()
   Nova.sel = Nova.sel.filter(id => getNode(id))
   Nova.lastSnap = snap
   refresh()
+  renderPages()
   scheduleAutosave()
   scheduleLiveSync()
 }

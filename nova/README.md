@@ -11,17 +11,19 @@ Design Roblox UI on a canvas, then send it straight into Roblox Studio's Starter
 
 You can also run just the bridge with `npm run bridge` and use the editor in a browser at http://127.0.0.1:34872, or from the hosted copy of this folder. The bridge must be running for anything to reach Studio.
 
-## What you can design
+## What's inside
 
-- Frames, rectangles, ellipses, text and images on an infinite canvas with zoom, pan, snapping guides and a layers panel
-- Fills (solid or gradient), strokes, corner radius, opacity, rotation, clip content
-- Auto layout (vertical, horizontal, grid, wrap, padding, gap, space-between, hug, fill)
-- Constraints (left, right, center, left & right, scale) that work on the canvas and in Roblox
-- Text with Roblox fonts and weights, alignment, auto width/height, line height, outline, TextScaled
-- Images: placed images upload automatically when you send, or paste an existing rbxassetid
-- Behavior: open, close or toggle another layer on click with pop or slide animation, hover color, press shrink
-- Layer-name tags like Framewisp's: `[button]`, `[scroll]`, `[input]`, `[group]`
-- Undo/redo, copy/paste between files, duplicate, group/ungroup, align/distribute, autosave, save/open `.nova` files
+- **Home screen** with a 3D wall of your files and templates, recent files, stars, rename, duplicate and delete. Files are saved automatically in the app.
+- **Templates:** item shop, game HUD, daily rewards, settings menu, loading screen, inventory.
+- **Canvas:** frames, rectangles, ellipses, text and images; zoom and pan; rulers; snapping guides; hold Alt to measure distances; right-click menus.
+- **Pages, layers and assets:** layer search, drag to reorder or nest, lock and hide.
+- **Components and instances:** changes to the main component flow into every instance, and your overrides are kept. You can detach, reset or go to the main component.
+- **Properties panel:** a full color picker with eyedropper and document colors, gradients, strokes, drop shadows and opacity.
+- **Layout:** auto layout with the alignment grid, gap, padding, wrap, hug and fill; a constraints widget.
+- **Typography:** every Roblox font (read from your Studio install), weights, case, line height, outline, TextScaled, truncate and RichText.
+- **Quick actions (Ctrl+K)**, a full shortcut sheet (Ctrl+Shift+?), main menu, undo and redo.
+- **Preview (Ctrl+Alt+Enter):** play your UI with working buttons, hover colors, press shrink and pop or slide animations.
+- **Roblox output:** Send to Studio, Live sync, Copy Luau for the command bar (works without the plugin), Roblox JSON.
 
 ## How it maps to Roblox
 
@@ -35,10 +37,14 @@ You can also run just the bridge with `npm run bridge` and use the editor in a b
 | Auto layout | UIListLayout or UIGridLayout + UIPadding, hug → AutomaticSize, fill → UIFlexItem |
 | Constraints | AnchorPoint + UDim2 scale/offset |
 | Opacity on a frame with children | CanvasGroup |
-| Behaviors | One LocalScript named NovaBehaviors |
+| Drop shadow | A soft frame behind the layer |
+| Interactions | One LocalScript named NovaBehaviors |
 
 Sending again replaces the same ScreenGui (matched by its NovaSource attribute), and every send can be undone in Studio with Ctrl+Z.
 
 ## Keyboard
+
+Press Ctrl+Shift+? in the app for the full list.
+
 
 V move · F frame · R rectangle · O ellipse · T text · I image · H hand · Space+drag pan · Ctrl+wheel zoom · Shift+1 fit · Shift+2 selection · Shift+A auto layout · Ctrl+G / Ctrl+Shift+G group / ungroup · Ctrl+D duplicate · [ ] reorder · Ctrl+Shift+H hide · Ctrl+Shift+L lock · Alt while dragging skips snapping · Ctrl+Enter send to Studio

@@ -140,7 +140,7 @@ function buildNode(n, parent, ctx, index) {
 
   if (parent) geometry(n, parent, ctx.settings, props, extras)
   props.BorderSizePixel = 0
-  props.ZIndex = index + 1
+  props.ZIndex = (index + 1) * 2
   props.LayoutOrder = index
   if (!n.visible || n.rb.startHidden) props.Visible = false
   if (n.rotation) props.Rotation = round(n.rotation, 2)
@@ -168,7 +168,9 @@ function buildNode(n, parent, ctx, index) {
 
   if (isText) {
     const t = n.text || { content: '', font: 'BuilderSans', weight: 400, size: 14, color: '#000000', alpha: 1, alignX: 'center', alignY: 'center', lineHeight: 1 }
-    props.Text = n.type === 'text' ? t.content : ''
+    props.Text = n.type === 'text' ? caseText(t) : ''
+    if (t.truncate) props.TextTruncate = RV.e('TextTruncate', 'AtEnd')
+    if (t.rich) props.RichText = true
     props.FontFace = RV.font(t.font, t.weight, t.italic)
     props.TextSize = t.size
     props.TextColor3 = RV.color(t.color)
@@ -275,9 +277,62 @@ function buildNode(n, parent, ctx, index) {
 
   n.children.forEach((id, i) => {
     const child = getNode(id)
-    inst.k.push(buildNode(child, n, ctx, i))
+    const built = buildNode(child, n, ctx, i)
+    if (child.shadow && child.shadow.enabled && child.visible) {
+      if (!hasLayout(n)) {
+        inst.k.push(buildShadow(child, built, false))
+      } else if (built.p.AutomaticSize) {
+        ctx.warnings.push(`${child.name}: shadows are skipped on hugging layers inside auto layout`)
+      } else {
+        const flex = built.k.filter(k => k.c === 'UIFlexItem')
+        const holder = { c: 'Frame', n: cleanName(child.name) + 'Holder', p: { BackgroundTransparency: 1, BorderSizePixel: 0, Size: built.p.Size, LayoutOrder: built.p.LayoutOrder, ZIndex: built.p.ZIndex }, a: {}, k: flex.slice() }
+        built.k = built.k.filter(k => k.c !== 'UIFlexItem')
+        built.p.Position = RV.udim2(0, 0, 0, 0)
+        built.p.Size = RV.udim2(1, 0, 1, 0)
+        delete built.p.AnchorPoint
+        holder.k.push(buildShadow(child, built, true), built)
+        inst.k.push(holder)
+        return
+      }
+    }
+    inst.k.push(built)
   })
   return inst
+}
+
+function buildShadow(n, built, relative) {
+  const sh = n.shadow
+  const p = built.p
+  const isText = n.type === 'text'
+  const props = {
+    BorderSizePixel: 0,
+    ZIndex: p.ZIndex - 1,
+    LayoutOrder: p.LayoutOrder,
+    BackgroundColor3: RV.color(sh.color),
+    BackgroundTransparency: isText ? 1 : round(1 - sh.alpha * 0.85 * n.opacity, 3),
+  }
+  if (p.AnchorPoint) props.AnchorPoint = p.AnchorPoint
+  if (p.Rotation) props.Rotation = p.Rotation
+  if (p.Visible === false) props.Visible = false
+  const pos = relative ? [0, 0, 0, 0] : p.Position.v.slice()
+  const size = relative ? [1, 0, 1, 0] : p.Size.v.slice()
+  pos[1] += sh.x - sh.spread
+  pos[3] += sh.y - sh.spread
+  size[1] += sh.spread * 2
+  size[3] += sh.spread * 2
+  props.Position = { t: 'UDim2', v: pos }
+  props.Size = { t: 'UDim2', v: size }
+  const kids = []
+  if (isText) {
+    for (const key of ['Text', 'FontFace', 'TextSize', 'TextXAlignment', 'TextYAlignment', 'TextWrapped', 'LineHeight', 'TextScaled', 'AutomaticSize']) if (p[key] !== undefined) props[key] = p[key]
+    props.TextColor3 = RV.color(sh.color)
+    props.TextTransparency = round(1 - sh.alpha * n.text.alpha * n.opacity, 3)
+  } else {
+    const corner = built.k.find(k => k.c === 'UICorner')
+    if (corner) kids.push({ c: 'UICorner', n: 'UICorner', p: { CornerRadius: corner.p.CornerRadius.v[0] ? corner.p.CornerRadius : RV.udim(0, corner.p.CornerRadius.v[1] + sh.spread) } })
+    if (sh.blur > 0) kids.push({ c: 'UIStroke', n: 'Softness', p: { Color: RV.color(sh.color), Thickness: Math.max(1, round(sh.blur / 2, 1)), Transparency: round(1 - sh.alpha * 0.35 * n.opacity, 3) } })
+  }
+  return { c: isText ? 'TextLabel' : 'Frame', n: cleanName(n.name) + 'Shadow', p: props, a: {}, k: kids }
 }
 
 //--//Script//--
@@ -425,5 +480,89 @@ if AUTO_SCALE then
 		Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
 	end
 end
+`
+}
+
+//--//Luau//--
+function luauScript(payloads) {
+  const json = JSON.stringify(payloads.map(p => ({ sourceId: p.sourceId, gui: p.gui })))
+  let eq = '='
+  while (json.includes(']' + eq + ']')) eq += '='
+  return `--//Services//--
+local HttpService = game:GetService("HttpService")
+local StarterGui = game:GetService("StarterGui")
+
+--//Config//--
+local DATA = HttpService:JSONDecode([${eq}[${json}]${eq}])
+
+--//Functions//--
+local function decode(value)
+	if type(value) ~= "table" then
+		return value
+	end
+	local v = value.v
+	if value.t == "Color3" then
+		return Color3.new(v[1], v[2], v[3])
+	elseif value.t == "UDim2" then
+		return UDim2.new(v[1], v[2], v[3], v[4])
+	elseif value.t == "UDim" then
+		return UDim.new(v[1], v[2])
+	elseif value.t == "Vector2" then
+		return Vector2.new(v[1], v[2])
+	elseif value.t == "Enum" then
+		return Enum[value.e][value.v]
+	elseif value.t == "Font" then
+		return Font.new(value.family, Enum.FontWeight[value.weight], Enum.FontStyle[value.style])
+	elseif value.t == "ColorSequence" then
+		local points = {}
+		for _, k in v do
+			table.insert(points, ColorSequenceKeypoint.new(k[1], Color3.new(k[2], k[3], k[4])))
+		end
+		return ColorSequence.new(points)
+	elseif value.t == "NumberSequence" then
+		local points = {}
+		for _, k in v do
+			table.insert(points, NumberSequenceKeypoint.new(k[1], k[2]))
+		end
+		return NumberSequence.new(points)
+	end
+	return nil
+end
+
+local function build(node)
+	local inst = Instance.new(node.c)
+	inst.Name = node.n
+	if node.src then
+		pcall(function()
+			inst.Source = node.src
+		end)
+	end
+	for key, value in node.p or {} do
+		local ok, err = pcall(function()
+			inst[key] = decode(value)
+		end)
+		if not ok then
+			warn("[Nova] " .. node.n .. "." .. key .. ": " .. tostring(err))
+		end
+	end
+	for key, value in node.a or {} do
+		inst:SetAttribute(key, value)
+	end
+	for _, child in node.k or {} do
+		build(child).Parent = inst
+	end
+	return inst
+end
+
+--//Logic//--
+for _, payload in DATA do
+	for _, child in StarterGui:GetChildren() do
+		if child:GetAttribute("NovaSource") == payload.sourceId then
+			child.Parent = nil
+		end
+	end
+	build(payload.gui).Parent = StarterGui
+end
+print("[Nova] Built " .. #DATA .. " ScreenGui(s) in StarterGui")
 `
 }

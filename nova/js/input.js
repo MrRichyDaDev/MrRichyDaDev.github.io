@@ -47,7 +47,7 @@ function frameAt(e, exclude = []) {
   for (const el of document.elementsFromPoint(e.clientX, e.clientY)) {
     if (!el.classList.contains('node')) continue
     const n = getNode(el.dataset.id)
-    if (!n || n.type !== 'frame' || n.locked || !n.visible) continue
+    if (!n || !canHaveChildren(n) || n.locked || !n.visible) continue
     if (exclude.some(x => isInside(n.id, x))) continue
     return n.id
   }
@@ -537,12 +537,31 @@ function finishTextEdit() {
 }
 
 //--//Wheel//--
-function zoomAt(factor, sx, sy) {
+function zoomAt(factor, sx, sy, animate) {
   const before = toWorld(sx, sy)
-  Nova.zoom = Math.min(64, Math.max(0.02, Nova.zoom * factor))
-  Nova.panX = sx - before.x * Nova.zoom
-  Nova.panY = sy - before.y * Nova.zoom
+  const zoom = Math.min(64, Math.max(0.02, Nova.zoom * factor))
+  const target = { zoom, panX: sx - before.x * zoom, panY: sy - before.y * zoom }
+  if (animate) return animateView(target)
+  Object.assign(Nova, target)
   renderCanvas()
+}
+
+let viewAnim = null
+
+function animateView(target) {
+  cancelAnimationFrame(viewAnim)
+  const from = { zoom: Nova.zoom, panX: Nova.panX, panY: Nova.panY }
+  const start = performance.now()
+  const step = now => {
+    const t = Math.min(1, (now - start) / 260)
+    const e = 1 - Math.pow(1 - t, 3)
+    Nova.zoom = from.zoom + (target.zoom - from.zoom) * e
+    Nova.panX = from.panX + (target.panX - from.panX) * e
+    Nova.panY = from.panY + (target.panY - from.panY) * e
+    renderCanvas()
+    if (t < 1) viewAnim = requestAnimationFrame(step)
+  }
+  viewAnim = requestAnimationFrame(step)
 }
 
 function onWheel(e) {
@@ -560,16 +579,17 @@ function onWheel(e) {
   renderCanvas()
 }
 
-function zoomToRect(r) {
+function zoomToRect(r, animate) {
   if (!r || !r.w || !r.h) return
   const vp = document.getElementById('viewport').getBoundingClientRect()
-  Nova.zoom = Math.min(8, Math.max(0.02, Math.min((vp.width - 120) / r.w, (vp.height - 120) / r.h)))
-  Nova.panX = vp.width / 2 - (r.x + r.w / 2) * Nova.zoom
-  Nova.panY = vp.height / 2 - (r.y + r.h / 2) * Nova.zoom
+  const zoom = Math.min(8, Math.max(0.02, Math.min((vp.width - 160) / r.w, (vp.height - 200) / r.h)))
+  const target = { zoom, panX: vp.width / 2 - (r.x + r.w / 2) * zoom, panY: vp.height / 2 - 20 - (r.y + r.h / 2) * zoom }
+  if (animate) return animateView(target)
+  Object.assign(Nova, target)
   renderCanvas()
 }
 
-function zoomToFit() {
+function zoomToFit(animate) {
   const rects = Nova.doc.roots.map(absRect)
   if (!rects.length) {
     Nova.zoom = 1
@@ -579,5 +599,22 @@ function zoomToFit() {
   }
   const x = Math.min(...rects.map(r => r.x))
   const y = Math.min(...rects.map(r => r.y))
-  zoomToRect({ x, y, w: Math.max(...rects.map(r => r.x + r.w)) - x, h: Math.max(...rects.map(r => r.y + r.h)) - y })
+  zoomToRect({ x, y, w: Math.max(...rects.map(r => r.x + r.w)) - x, h: Math.max(...rects.map(r => r.y + r.h)) - y }, animate)
+}
+
+function onContextMenu(e) {
+  e.preventDefault()
+  if (Nova.editingText) finishTextEdit()
+  const hit = hitTest(e)
+  if (hit) {
+    const target = pickTarget(hit)
+    if (!Nova.sel.includes(target)) select([target])
+  } else if (!e.target.classList.contains('frame-label')) {
+    select([])
+  } else if (!Nova.sel.includes(e.target.dataset.id)) {
+    select([e.target.dataset.id])
+  }
+  const p = viewportPoint(e)
+  Nova.contextPoint = toWorld(p.x, p.y)
+  openMenu(canvasMenuItems(), e.clientX, e.clientY)
 }

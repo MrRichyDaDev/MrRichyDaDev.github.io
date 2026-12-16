@@ -1,40 +1,52 @@
 //--//Boot//--
-Nova.panelTab = 'design'
-
-function boot() {
-  const saved = restoreAutosave()
-  if (saved && saved.nodes) loadDoc(saved)
-  else loadDoc(starterDoc())
+async function boot() {
+  Nova.doc = newDoc()
+  bindEditor()
+  bindHome()
   setTool('select')
-  bindEvents()
-  setSaveState('Saved')
   pollStatus()
   setInterval(pollStatus, 2000)
   loadRobloxFonts()
+  await migrateOldAutosave()
+  showHome()
 }
 
-//--//Events//--
-function bindEvents() {
+//--//Editor//--
+function bindEditor() {
   const vp = document.getElementById('viewport')
-  vp.addEventListener('pointerdown', onPointerDown)
-  window.addEventListener('pointermove', onPointerMove)
+  vp.addEventListener('pointerdown', e => {
+    if (e.target.closest('#toolbar')) return
+    onPointerDown(e)
+  })
+  window.addEventListener('pointermove', e => {
+    if (document.getElementById('app').classList.contains('open')) onPointerMove(e)
+  })
   window.addEventListener('pointerup', onPointerUp)
-  vp.addEventListener('dblclick', onDoubleClick)
+  vp.addEventListener('dblclick', e => !e.target.closest('#toolbar') && onDoubleClick(e))
   vp.addEventListener('wheel', onWheel, { passive: false })
+  vp.addEventListener('contextmenu', e => !e.target.closest('#toolbar') && onContextMenu(e))
   vp.addEventListener('pointerleave', () => {
     if (!drag && Nova.hover) {
       Nova.hover = null
       renderOverlay()
     }
   })
-  window.addEventListener('keydown', onKeyDown)
+  window.addEventListener('keydown', e => {
+    if (document.getElementById('app').classList.contains('open')) onKeyDown(e)
+  })
   window.addEventListener('keyup', onKeyUp)
-  document.addEventListener('paste', onPaste)
-  window.addEventListener('resize', () => renderCanvas())
+  document.addEventListener('paste', e => {
+    if (document.getElementById('app').classList.contains('open')) onPaste(e)
+  })
+  window.addEventListener('resize', () => {
+    if (document.getElementById('app').classList.contains('open')) renderCanvas()
+  })
   window.addEventListener('blur', () => {
     spaceDown = false
+    Nova.altDown = false
     vp.classList.remove('space')
   })
+  window.addEventListener('pointerdown', () => closeMenus())
 
   vp.addEventListener('dragover', e => e.preventDefault())
   vp.addEventListener('drop', e => {
@@ -43,27 +55,34 @@ function bindEvents() {
     const w = toWorld(p.x, p.y)
     for (const file of e.dataTransfer.files) {
       if (file.type.startsWith('image/')) importImageFile(file, w)
-      else if (/\.(nova|json)$/.test(file.name)) file.text().then(t => loadDoc(JSON.parse(t)))
+      else if (/\.(nova|json)$/.test(file.name)) importNovaFile(file)
     }
   })
 
   document.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => setTool(b.dataset.tool)))
-  document.querySelectorAll('[data-action]').forEach(b => b.addEventListener('click', () => {
-    closeMenus()
-    runAction(b.dataset.action)
-  }))
-  document.querySelectorAll('[data-menu]').forEach(b => b.addEventListener('click', e => {
-    e.stopPropagation()
-    const list = document.getElementById('menu-' + b.dataset.menu)
-    const open = list.classList.contains('open')
-    closeMenus()
-    if (!open) list.classList.add('open')
-  }))
-  window.addEventListener('click', closeMenus)
-
+  document.querySelectorAll('[data-action]').forEach(b => b.addEventListener('click', () => runAction(b.dataset.action)))
+  document.getElementById('main-menu').addEventListener('pointerdown', e => e.stopPropagation())
+  document.getElementById('main-menu').addEventListener('click', e => {
+    const r = e.currentTarget.getBoundingClientRect()
+    openMenu(mainMenuItems(), r.left, r.bottom + 6)
+  })
   document.getElementById('send-btn').addEventListener('click', () => sendToStudio(false))
   document.getElementById('live-toggle').addEventListener('click', () => setLive(!Nova.live))
-  document.getElementById('zoom-label').addEventListener('click', zoomToFit)
+  document.getElementById('zoom-label').addEventListener('click', () => zoomToFit(true))
+  document.getElementById('add-page').addEventListener('click', addPage)
+  document.querySelectorAll('[data-ltab]').forEach(b => b.addEventListener('click', () => {
+    Nova.leftTab = b.dataset.ltab
+    document.querySelectorAll('[data-ltab]').forEach(x => x.classList.toggle('active', x === b))
+    document.getElementById('left').classList.toggle('assets-mode', Nova.leftTab === 'assets')
+    document.getElementById('layers-title').textContent = Nova.leftTab === 'assets' ? 'Local components' : 'Layers'
+    renderLayers()
+  }))
+  const search = document.getElementById('layer-search')
+  search.addEventListener('input', () => {
+    Nova.layerFilter = search.value
+    renderLayers()
+  })
+  search.addEventListener('keydown', e => e.stopPropagation())
   const docName = document.getElementById('doc-name')
   docName.addEventListener('change', () => {
     Nova.doc.name = docName.value.trim() || 'Untitled'
@@ -75,17 +94,32 @@ function bindEvents() {
   })
 }
 
-function closeMenus() {
-  document.querySelectorAll('.menu-list.open').forEach(m => m.classList.remove('open'))
+function runAction(a) {
+  if (a === 'image') pickImage()
+  if (a === 'component') createComponent()
+  if (a === 'palette') openPalette()
+  if (a === 'preview') openPreview()
 }
 
-function runAction(a) {
-  if (a === 'new') newFile()
-  if (a === 'open') openFile()
-  if (a === 'save') saveFile()
-  if (a === 'image') pickImage()
-  if (a === 'sample') loadDoc(starterDoc())
-  if (a === 'export-json') exportJson()
+//--//Home//--
+function bindHome() {
+  document.getElementById('home-new').addEventListener('click', newFileFromHome)
+  document.getElementById('hero-new').addEventListener('click', newFileFromHome)
+  document.getElementById('home-import').addEventListener('click', openFile)
+  const search = document.getElementById('home-search')
+  let t = null
+  search.addEventListener('input', () => {
+    clearTimeout(t)
+    t = setTimeout(showHome, 200)
+  })
+  bindWall()
+  const home = document.getElementById('home')
+  home.addEventListener('dragover', e => e.preventDefault())
+  home.addEventListener('drop', e => {
+    e.preventDefault()
+    const f = [...e.dataTransfer.files].find(x => /\.(nova|json)$/.test(x.name))
+    if (f) importNovaFile(f)
+  })
 }
 
 boot()

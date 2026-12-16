@@ -11,6 +11,14 @@ function fillCss(f) {
   return `linear-gradient(${f.angle + 90}deg, ${stops.join(', ')})`
 }
 
+function caseText(t) {
+  const s = t.content
+  if (t.case === 'upper') return s.toUpperCase()
+  if (t.case === 'lower') return s.toLowerCase()
+  if (t.case === 'title') return s.replace(/\b\w/g, c => c.toUpperCase())
+  return s
+}
+
 function toScreen(x, y) {
   return { x: x * Nova.zoom + Nova.panX, y: y * Nova.zoom + Nova.panY }
 }
@@ -19,24 +27,31 @@ function toWorld(sx, sy) {
   return { x: (sx - Nova.panX) / Nova.zoom, y: (sy - Nova.panY) / Nova.zoom }
 }
 
-//--//Canvas//--
+//--//Nodes//--
+function createNodeEl(n) {
+  const el = document.createElement('div')
+  el.className = 'node'
+  el.dataset.id = n.id
+  if (n.type === 'text') {
+    const span = document.createElement('div')
+    span.className = 'node-text'
+    el.appendChild(span)
+  }
+  return el
+}
+
 function elFor(n) {
   let el = Nova.els.get(n.id)
-  if (!el) {
-    el = document.createElement('div')
-    el.className = 'node'
-    el.dataset.id = n.id
-    if (n.type === 'text') {
-      const span = document.createElement('div')
-      span.className = 'node-text'
-      el.appendChild(span)
-    }
+  const hasText = !!(el && el.firstChild && el.firstChild.classList && el.firstChild.classList.contains('node-text'))
+  if (!el || (n.type === 'text') !== hasText) {
+    if (el) el.remove()
+    el = createNodeEl(n)
     Nova.els.set(n.id, el)
   }
   return el
 }
 
-function styleNode(n, el) {
+function styleNode(n, el, inWorld) {
   const s = el.style
   s.left = n.x + 'px'
   s.top = n.y + 'px'
@@ -48,19 +63,24 @@ function styleNode(n, el) {
   s.overflow = n.type === 'frame' && n.clip ? 'hidden' : 'visible'
   s.background = fillCss(n.fill)
   s.borderRadius = n.type === 'ellipse' ? '50%' : n.radius ? n.radius + 'px' : ''
-  s.boxShadow = n.stroke.enabled && n.stroke.width > 0 && n.type !== 'text' ? `0 0 0 ${n.stroke.width}px ${rgba(n.stroke.color, n.stroke.alpha)}` : ''
+  const shadows = []
+  const sh = n.shadow
+  if (sh && sh.enabled && n.type !== 'text') shadows.push(`${sh.x}px ${sh.y}px ${sh.blur}px ${sh.spread}px ${rgba(sh.color, sh.alpha)}`)
+  if (n.stroke.enabled && n.stroke.width > 0 && n.type !== 'text') shadows.unshift(`0 0 0 ${n.stroke.width}px ${rgba(n.stroke.color, n.stroke.alpha)}`)
+  s.boxShadow = shadows.join(', ')
   if (n.type === 'image') {
     const src = Nova.doc.assets[n.image.ref]
     s.backgroundImage = src ? `url(${src})` : ''
     s.backgroundSize = { stretch: '100% 100%', fit: 'contain', crop: 'cover' }[n.image.fit]
     s.backgroundPosition = 'center'
     s.backgroundRepeat = 'no-repeat'
-    if (!src) s.background = 'repeating-conic-gradient(#3a3a40 0 25%, #2c2c31 0 50%) 0 0/16px 16px'
+    if (!src) s.background = 'repeating-conic-gradient(#2a2a2e 0 25%, #1d1d20 0 50%) 0 0/16px 16px'
   }
   if (n.type === 'text') {
     const t = n.text
     const span = el.firstChild
-    if (Nova.editingText !== n.id && span.textContent !== t.content) span.textContent = t.content
+    const shown = Nova.editingText === n.id ? t.content : caseText(t)
+    if (Nova.editingText !== n.id && span.textContent !== shown) span.textContent = shown
     const ts = span.style
     ts.fontFamily = fontCss(t.font)
     ts.fontWeight = t.weight
@@ -72,17 +92,33 @@ function styleNode(n, el) {
     ts.justifyContent = { left: 'flex-start', center: 'center', right: 'flex-end' }[t.alignX]
     ts.whiteSpace = t.autoSize === 'width' ? 'pre' : 'pre-wrap'
     ts.webkitTextStroke = t.stroke ? `${t.strokeWidth * 2}px ${rgba(t.strokeColor, 1)}` : ''
+    ts.textShadow = sh && sh.enabled ? `${sh.x}px ${sh.y}px ${sh.blur / 2}px ${rgba(sh.color, sh.alpha)}` : ''
+    ts.overflow = t.truncate ? 'hidden' : ''
+    ts.textOverflow = t.truncate ? 'ellipsis' : ''
     el.style.alignItems = { top: 'flex-start', center: 'center', bottom: 'flex-end' }[t.alignY]
   }
-  el.classList.toggle('is-frame', n.type === 'frame')
-  s.outline = n.type === 'frame' && !n.parent && n.fill.type === 'none' ? `${1 / Nova.zoom}px dashed rgba(255,255,255,.18)` : ''
+  s.outline = inWorld && n.type === 'frame' && !n.parent && n.fill.type === 'none' ? `${1 / Nova.zoom}px dashed rgba(255,255,255,.14)` : ''
 }
 
+function buildStatic(id, opts = {}) {
+  const n = getNode(id)
+  const el = createNodeEl(n)
+  styleNode(n, el, false)
+  if (opts.preview && n.rb.startHidden) el.style.display = 'none'
+  for (const c of n.children) el.appendChild(buildStatic(c, opts))
+  if (!n.parent) {
+    el.style.left = '0px'
+    el.style.top = '0px'
+  }
+  return el
+}
+
+//--//Canvas//--
 function syncChildren(container, ids) {
   ids.forEach((id, i) => {
     const n = getNode(id)
     const el = elFor(n)
-    styleNode(n, el)
+    styleNode(n, el, true)
     const kids = container.querySelectorAll(':scope > .node')
     if (kids[i] !== el) container.insertBefore(el, kids[i] || null)
     if (n.children.length || el.querySelector(':scope > .node')) syncChildren(el, n.children)
@@ -94,7 +130,8 @@ function syncChildren(container, ids) {
 function renderCanvas() {
   const world = document.getElementById('world')
   world.style.transform = `translate(${Nova.panX}px, ${Nova.panY}px) scale(${Nova.zoom})`
-  document.getElementById('viewport').style.background = Nova.doc.settings.bg
+  const vp = document.getElementById('viewport')
+  vp.style.backgroundColor = Nova.doc.settings.bg
   for (const [id, el] of Nova.els) {
     if (!getNode(id)) {
       el.remove()
@@ -103,7 +140,73 @@ function renderCanvas() {
   }
   syncChildren(world, Nova.doc.roots)
   renderOverlay()
+  renderRulers()
   updateZoomLabel()
+}
+
+//--//Rulers//--
+function renderRulers() {
+  const vp = document.getElementById('viewport')
+  vp.classList.toggle('with-rulers', Nova.rulers)
+  if (!Nova.rulers) return
+  const b = Nova.sel.length ? selectionBounds() : null
+  drawRuler(document.getElementById('ruler-x'), 'x', b)
+  drawRuler(document.getElementById('ruler-y'), 'y', b)
+}
+
+function drawRuler(canvas, axis, sel) {
+  const dpr = window.devicePixelRatio || 1
+  const rect = canvas.getBoundingClientRect()
+  if (!rect.width || !rect.height) return
+  canvas.width = rect.width * dpr
+  canvas.height = rect.height * dpr
+  const ctx = canvas.getContext('2d')
+  ctx.scale(dpr, dpr)
+  ctx.fillStyle = '#0b0b0d'
+  ctx.fillRect(0, 0, rect.width, rect.height)
+  const len = axis === 'x' ? rect.width : rect.height
+  const pan = axis === 'x' ? Nova.panX - rect.left + canvas.parentElement.getBoundingClientRect().left : Nova.panY - rect.top + canvas.parentElement.getBoundingClientRect().top
+  const steps = [1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000]
+  const step = steps.find(s => s * Nova.zoom >= 60) || 5000
+  if (sel) {
+    const start = (axis === 'x' ? sel.x : sel.y) * Nova.zoom + pan
+    const size = (axis === 'x' ? sel.w : sel.h) * Nova.zoom
+    ctx.fillStyle = 'rgba(13,153,255,.2)'
+    if (axis === 'x') ctx.fillRect(start, 0, size, rect.height)
+    else ctx.fillRect(0, start, rect.width, size)
+  }
+  const label = (v, p, color) => {
+    ctx.fillStyle = color
+    if (axis === 'x') ctx.fillText(String(v), p + 3, 10)
+    else {
+      ctx.save()
+      ctx.translate(11, p - 3)
+      ctx.rotate(-Math.PI / 2)
+      ctx.fillText(String(v), 0, 0)
+      ctx.restore()
+    }
+  }
+  ctx.strokeStyle = '#2a2a2f'
+  ctx.font = '9px Inter, sans-serif'
+  const first = Math.floor(-pan / Nova.zoom / step) * step
+  for (let v = first; v * Nova.zoom + pan < len; v += step) {
+    const p = Math.round(v * Nova.zoom + pan) + 0.5
+    ctx.beginPath()
+    if (axis === 'x') {
+      ctx.moveTo(p, 13)
+      ctx.lineTo(p, 20)
+    } else {
+      ctx.moveTo(13, p)
+      ctx.lineTo(20, p)
+    }
+    ctx.stroke()
+    label(v, p, '#5d5d66')
+  }
+  if (sel) {
+    const a = axis === 'x' ? sel.x : sel.y
+    const z = a + (axis === 'x' ? sel.w : sel.h)
+    for (const v of [a, z]) label(Math.round(v), v * Nova.zoom + pan, '#0d99ff')
+  }
 }
 
 //--//Overlay//--
@@ -126,11 +229,20 @@ function box(cls, r, rotation) {
 }
 
 function selectionBounds() {
-  const rects = Nova.sel.map(absRect)
+  const rects = Nova.sel.filter(id => getNode(id)).map(absRect)
   if (!rects.length) return null
   const x = Math.min(...rects.map(r => r.x))
   const y = Math.min(...rects.map(r => r.y))
   return { x, y, w: Math.max(...rects.map(r => r.x + r.w)) - x, h: Math.max(...rects.map(r => r.y + r.h)) - y }
+}
+
+function isPurple(id) {
+  let n = getNode(id)
+  while (n) {
+    if (n.component || n.instanceOf) return true
+    n = n.parent ? getNode(n.parent) : null
+  }
+  return false
 }
 
 function renderOverlay() {
@@ -141,8 +253,8 @@ function renderOverlay() {
     if (n.type !== 'frame' || !n.visible) continue
     const p = toScreen(n.x, n.y)
     const label = document.createElement('div')
-    label.className = 'frame-label' + (Nova.sel.includes(id) ? ' active' : '')
-    label.textContent = n.name
+    label.className = 'frame-label' + (Nova.sel.includes(id) ? ' active' : '') + (n.component || n.instanceOf ? ' purple' : '')
+    label.textContent = (n.component ? '❖ ' : n.instanceOf ? '◇ ' : '') + n.name
     label.dataset.id = id
     label.style.left = p.x + 'px'
     label.style.top = p.y - 20 + 'px'
@@ -151,19 +263,18 @@ function renderOverlay() {
   }
   if (Nova.hover && getNode(Nova.hover) && !Nova.sel.includes(Nova.hover)) {
     const n = getNode(Nova.hover)
-    ov.appendChild(box('hover-box', rectToScreen(absRect(n.id)), n.rotation))
+    ov.appendChild(box('hover-box' + (isPurple(n.id) ? ' purple' : ''), rectToScreen(absRect(n.id)), n.rotation))
   }
   for (const id of Nova.sel) {
     const n = getNode(id)
     if (!n) continue
-    ov.appendChild(box('sel-box', rectToScreen(absRect(id)), n.rotation))
+    ov.appendChild(box('sel-box' + (isPurple(id) ? ' purple' : ''), rectToScreen(absRect(id)), n.rotation))
     if (hasLayout(n) && Nova.sel.length === 1) drawPadding(ov, n)
   }
   const b = selectionBounds()
   if (b && !Nova.editingText) {
     const single = Nova.sel.length === 1 ? getNode(Nova.sel[0]) : null
-    const r = rectToScreen(b)
-    const frame = box('handles', r, single ? single.rotation : 0)
+    const frame = box('handles' + (single && isPurple(single.id) ? ' purple' : ''), rectToScreen(b), single ? single.rotation : 0)
     if (Nova.sel.length > 1) frame.classList.add('multi')
     for (const dir of ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']) {
       const h = document.createElement('div')
@@ -181,6 +292,7 @@ function renderOverlay() {
     frame.appendChild(size)
     ov.appendChild(frame)
   }
+  if (Nova.altDown && b && Nova.hover && getNode(Nova.hover) && !Nova.sel.includes(Nova.hover)) drawMeasure(ov, b, absRect(Nova.hover))
   for (const g of Guides.lines) {
     const line = document.createElement('div')
     line.className = 'guide'
@@ -202,6 +314,38 @@ function renderOverlay() {
     ov.appendChild(line)
   }
   if (Guides.marquee) ov.appendChild(box('marquee', rectToScreen(Guides.marquee)))
+}
+
+function drawMeasure(ov, a, b) {
+  const lines = []
+  const inside = b.x <= a.x && b.y <= a.y && b.x + b.w >= a.x + a.w && b.y + b.h >= a.y + a.h
+  const cy = a.y + a.h / 2
+  const cx = a.x + a.w / 2
+  if (inside) {
+    lines.push({ x1: b.x, y1: cy, x2: a.x, y2: cy })
+    lines.push({ x1: a.x + a.w, y1: cy, x2: b.x + b.w, y2: cy })
+    lines.push({ x1: cx, y1: b.y, x2: cx, y2: a.y })
+    lines.push({ x1: cx, y1: a.y + a.h, x2: cx, y2: b.y + b.h })
+  } else {
+    if (b.x >= a.x + a.w) lines.push({ x1: a.x + a.w, y1: cy, x2: b.x, y2: cy })
+    if (b.x + b.w <= a.x) lines.push({ x1: b.x + b.w, y1: cy, x2: a.x, y2: cy })
+    if (b.y >= a.y + a.h) lines.push({ x1: cx, y1: a.y + a.h, x2: cx, y2: b.y })
+    if (b.y + b.h <= a.y) lines.push({ x1: cx, y1: b.y + b.h, x2: cx, y2: a.y })
+  }
+  ov.appendChild(box('measure-box', rectToScreen(b)))
+  for (const l of lines) {
+    const dist = Math.round(Math.abs(l.x2 - l.x1) + Math.abs(l.y2 - l.y1))
+    if (!dist) continue
+    const p1 = toScreen(l.x1, l.y1)
+    const p2 = toScreen(l.x2, l.y2)
+    const line = document.createElement('div')
+    line.className = 'measure'
+    line.style.cssText = `left:${Math.min(p1.x, p2.x)}px;top:${Math.min(p1.y, p2.y)}px;width:${Math.max(1, Math.abs(p2.x - p1.x))}px;height:${Math.max(1, Math.abs(p2.y - p1.y))}px`
+    const tag = document.createElement('span')
+    tag.textContent = dist
+    line.appendChild(tag)
+    ov.appendChild(line)
+  }
 }
 
 function drawPadding(ov, n) {

@@ -60,6 +60,17 @@ function pasteData(data, inPlace = true) {
       top.x = Math.round((getNode(target).w - top.w) / 2)
       top.y = Math.round((getNode(target).h - top.h) / 2)
     }
+    const original = Object.keys(it.map || {})[0]
+    if (top.component && original && getNode(original) && getNode(original).component) {
+      const at = absPos(top.id)
+      removeNode(top.id)
+      const inst = createInstance(original, parent, null)
+      const pp2 = parent ? absPos(parent) : { x: 0, y: 0 }
+      inst.x = at.x - pp2.x
+      inst.y = at.y - pp2.y
+      created.push(inst.id)
+      continue
+    }
     created.push(top.id)
   }
   Nova.sel = created
@@ -72,11 +83,16 @@ function duplicateSelection() {
   if (!ids.length) return
   const created = []
   for (const id of ids) {
+    const src = getNode(id)
+    if (src.component) {
+      const inst = createInstance(id, src.parent, null)
+      created.push(inst.id)
+      continue
+    }
     const map = {}
     const nodes = cloneSubtree(id, map)
     for (const n of nodes) Nova.doc.nodes[n.id] = n
     remapTargets(nodes, map)
-    const src = getNode(id)
     const list = siblingsOf(id)
     attach(nodes[0].id, src.parent, list.indexOf(id) + 1)
     if (!hasLayout(src.parent && getNode(src.parent))) {
@@ -91,7 +107,7 @@ function duplicateSelection() {
 }
 
 //--//Structure//--
-function groupSelection(withLayout) {
+function groupSelection(withLayout, asFrame) {
   const ids = topLevelSelection()
   if (!ids.length) return
   const parent = getNode(ids[0]).parent
@@ -106,9 +122,9 @@ function groupSelection(withLayout) {
   const order = ids.slice().sort((a, c) => list.indexOf(a) - list.indexOf(c))
   const index = list.indexOf(order[order.length - 1])
   const g = makeNode('frame')
-  g.name = withLayout ? 'Auto layout' : 'Group'
-  g.fill.type = 'none'
-  g.clip = false
+  g.name = withLayout ? 'Auto layout' : asFrame ? 'Frame' : 'Group'
+  g.fill.type = asFrame ? 'solid' : 'none'
+  g.clip = !!asFrame
   const pp = parent ? absPos(parent) : { x: 0, y: 0 }
   g.x = b.x - pp.x
   g.y = b.y - pp.y
@@ -328,6 +344,23 @@ function onKeyDown(e) {
   if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable) return
   const mod = e.ctrlKey || e.metaKey
   const k = e.key.toLowerCase()
+  if (e.key === 'Alt') {
+    e.preventDefault()
+    Nova.altDown = true
+    renderOverlay()
+    return
+  }
+  if (document.getElementById('preview').classList.contains('open')) {
+    if (k === 'escape') closePreview()
+    return
+  }
+  if (mod && e.altKey && k === 'k') return e.preventDefault(), createComponent()
+  if (mod && e.altKey && k === 'b') return e.preventDefault(), detachInstance()
+  if (mod && e.altKey && k === 'g') return e.preventDefault(), groupSelection(false, true)
+  if (mod && e.altKey && k === 'enter') return e.preventDefault(), openPreview()
+  if (mod && (k === 'k' || k === '/')) return e.preventDefault(), openPalette()
+  if (mod && k === '\\') return e.preventDefault(), document.body.classList.toggle('hide-ui')
+  if (mod && e.shiftKey && (k === '?' || k === '/')) return e.preventDefault(), showShortcuts()
   if (k === ' ') {
     spaceDown = true
     document.getElementById('viewport').classList.add('space')
@@ -350,15 +383,20 @@ function onKeyDown(e) {
   if (mod && k === 'enter') return e.preventDefault(), sendToStudio(false)
   if (mod && e.shiftKey && k === 'h') return e.preventDefault(), toggleProp('visible')
   if (mod && e.shiftKey && k === 'l') return e.preventDefault(), toggleProp('locked')
-  if (mod && (k === '=' || k === '+')) return e.preventDefault(), zoomAt(1.25, ...centerOfViewport())
-  if (mod && k === '-') return e.preventDefault(), zoomAt(0.8, ...centerOfViewport())
-  if (mod && k === '0') return e.preventDefault(), zoomAt(1 / Nova.zoom, ...centerOfViewport())
+  if (mod && (k === '=' || k === '+')) return e.preventDefault(), zoomAt(1.5, ...centerOfViewport(), true)
+  if (mod && k === '-') return e.preventDefault(), zoomAt(1 / 1.5, ...centerOfViewport(), true)
+  if (mod && k === '0') return e.preventDefault(), zoomAt(1 / Nova.zoom, ...centerOfViewport(), true)
   if (mod && k === ']') return reorder(e.altKey ? 'top' : 'up')
   if (mod && k === '[') return reorder(e.altKey ? 'bottom' : 'down')
   if (mod) return
   if (e.shiftKey && k === 'a') return toggleAutoLayout()
-  if (e.shiftKey && e.code === 'Digit1') return zoomToFit()
-  if (e.shiftKey && e.code === 'Digit2') return zoomToRect(selectionBounds())
+  if (e.shiftKey && e.code === 'Digit1') return zoomToFit(true)
+  if (e.shiftKey && e.code === 'Digit2') return zoomToRect(selectionBounds(), true)
+  if (e.shiftKey && e.code === 'Digit0') return zoomAt(1 / Nova.zoom, ...centerOfViewport(), true)
+  if (e.shiftKey && k === 'r') {
+    Nova.rulers = !Nova.rulers
+    return renderCanvas()
+  }
   if (k === ']') return reorder('up')
   if (k === '[') return reorder('down')
   if (k === 'delete' || k === 'backspace') return e.preventDefault(), deleteSelection()
@@ -384,6 +422,10 @@ function onKeyDown(e) {
 }
 
 function onKeyUp(e) {
+  if (e.key === 'Alt') {
+    Nova.altDown = false
+    renderOverlay()
+  }
   if (e.key === ' ') {
     spaceDown = false
     document.getElementById('viewport').classList.remove('space')
